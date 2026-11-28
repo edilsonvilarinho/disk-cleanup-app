@@ -39,6 +39,6 @@ export function useI18n() {
     count: (value: number) => formatCount(value, intl.value),
     duration: (ms: number) => formatDuration(ms, intl.value),
     date: (iso: string, withTime = true) => formatDate(iso, withTime, intl.value),
-    day: (day: string) => formatDay(day, intl.value),
+    day: (day: string, withYear = true) => formatDay(day, intl.value, withYear),
   }
 }

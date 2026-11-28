@@ -38,6 +38,7 @@ export const RELEASE_NOTES: ReleaseNotes[] = [
         id: 'b8-history',
         kind: 'new',
         route: 'settings',
+        tab: 'atualizacoes',
         area: { pt: 'Configurações › Atualizações', en: 'Settings › Updates' },
         title: { pt: 'Histórico de versões', en: 'Version history' },
         body: {
@@ -141,6 +142,7 @@ export const RELEASE_NOTES: ReleaseNotes[] = [
         id: 'b7-rules',
         kind: 'new',
         route: 'settings',
+        tab: 'regras',
         area: { pt: 'Configurações › Regras próprias', en: 'Settings › Own rules' },
         title: { pt: 'Regras próprias e perfis de projeto', en: 'Own rules and project profiles' },
         body: {
@@ -152,6 +154,7 @@ export const RELEASE_NOTES: ReleaseNotes[] = [
         id: 'b7-monitor',
         kind: 'new',
         route: 'settings',
+        tab: 'monitoramento',
         area: { pt: 'Configurações › Monitoramento', en: 'Settings › Monitoring' },
         title: { pt: 'Bandeja, aviso de pouco espaço e varredura agendada', en: 'Tray, low-space alert and scheduled scan' },
         body: {
@@ -164,6 +167,7 @@ export const RELEASE_NOTES: ReleaseNotes[] = [
         kind: 'new',
         experimental: true,
         route: 'settings',
+        tab: 'regras',
         area: { pt: 'Configurações › Sobras de apps', en: 'Settings › App leftovers' },
         title: { pt: 'Sobras de apps desinstalados', en: 'Leftovers of uninstalled apps' },
         body: {
@@ -277,6 +281,7 @@ export const RELEASE_NOTES: ReleaseNotes[] = [
         id: 'b6-theme',
         kind: 'new',
         route: 'settings',
+        tab: 'geral',
         area: { pt: 'Configurações', en: 'Settings' },
         title: { pt: 'Troca de tema em círculo', en: 'Circular theme reveal' },
         body: { pt: 'A troca de tema se revela a partir do clique.', en: 'The theme change reveals itself from the click.' },

@@ -29,7 +29,8 @@ export function createAppRouter(history: RouterHistory = createWebHashHistory())
       { path: '/execucao', name: 'execute', component: () => import('./views/ExecuteView.vue') },
       { path: '/relatorio', name: 'report', component: () => import('./views/ReportView.vue') },
       { path: '/historico', name: 'history', component: () => import('./views/HistoryView.vue') },
-      { path: '/configuracoes', name: 'settings', component: () => import('./views/SettingsView.vue') },
+      // A aba vai na rota: a versão na barra de status abre direto em Atualizações.
+      { path: '/configuracoes/:tab?', name: 'settings', component: () => import('./views/SettingsView.vue') },
     ],
   })
 }

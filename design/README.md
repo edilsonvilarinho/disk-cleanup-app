@@ -15,6 +15,7 @@ primário monocromático, cor só para estado e categoria; Inter + JetBrains Mon
 | `prototypes/menu/08b-fluxo-otimizado.html` | **Referência atual**: barra de status, Plano e Execução otimizados |
 | `prototypes/menu/13-funcionalidades.html` | Proposta: as 10 novas funcionalidades encaixadas nas telas do 08b (setas ← → trocam a proposta) |
 | `prototypes/release-notes/index.html` | Notas de versão pt/en depois de atualizar: 01 modal, **02 gaveta (aprovada e implementada)**, 03 tour no lugar |
+| `prototypes/configuracoes/01-abas.html` | **Aprovado e implementado:** Configurações em abas e histórico de versões agrupado por série (barra do protótipo: Dados › Hoje / 1 ano) |
 
 Abrir no navegador (funciona via `file://`, sem servidor). Dados de exemplo.
 
@@ -190,7 +191,8 @@ quem abriu o app para limpar não é bloqueado.
 - **Abrir {tela}** só para telas sempre acessíveis (Varredura, Histórico, Configurações); etapas
   trancadas do fluxo mostram só o lugar em texto ("Plano › Destino").
 - **Configurações › Atualizações:** "Mostrar novidades depois de atualizar" (ligado por padrão;
-  desligado, grava a versão sem mostrar) e **Histórico de versões** com "Ver notas" por versão.
+  desligado, grava a versão sem mostrar) e **Histórico de versões** (layout em
+  [Configurações › Histórico de versões](#histórico-de-versões)).
 
 | Tipo | Token | Rótulo |
 |---|---|---|
@@ -203,6 +205,63 @@ quem abriu o app para limpar não é bloqueado.
 (cenários `rn-*`: janela 960×600 → 640 px, 10 fps, 64 cores). O pacote leva GIF **só da versão mais
 recente**, até 4 MB no total (`catalog.test.ts` falha fora disso); versões antigas ficam em texto. A
 demonstração informa `<última versão do catálogo>+demo`, com a mesma precedência SemVer.
+
+## Configurações
+
+Direção aprovada e implementada: `prototypes/configuracoes/01-abas.html` (`views/SettingsView.vue` +
+`views/settings/*`). Substitui a grade de cartões soltos (alturas desiguais, rolagem longa, histórico de
+versões crescendo sem limite).
+
+- **Abas** no topo do conteúdo, no estilo `.tabs` com destaque deslizante (mesma técnica do
+  `useActiveIndicator`): `role="tablist"`, ←/→ e Home/End trocam a aba e levam o foco, só a selecionada
+  recebe Tab. A aba é parte da rota (`/configuracoes/:tab?`, ids em `domain/settingsTabs.ts`; ausente ou
+  desconhecida = Geral). A versão na barra de status abre `/configuracoes/atualizacoes`; o item da barra
+  lateral fica ativo em qualquer aba. **Abrir** numa nota de versão leva à aba do item (`tab` no catálogo).
+- **Cada aba cabe na janela sem rolar** (referência: 1600×900). Duas colunas a partir de 1100 px,
+  uma abaixo disso.
+- **Contador na aba** só para o que a pessoa personalizou (regras próprias + pastas extras,
+  pastas de projetos extras). Sem personalização, sem contador.
+- **Linha de configuração** (`.set-row`): rótulo e dica à esquerda, controle à direita. Liga/desliga
+  é interruptor (`.switch`); escolha entre poucas opções é controle segmentado; listas abertas são
+  `<select>`. Dica só com comportamento confirmado no código.
+- "Salvo automaticamente neste computador." no cabeçalho pisca em `--ok` a cada preferência alterada
+  pela pessoa (`$onAction`); gravações do próprio app (`setSeenVersion`, `load`) não acendem.
+
+| Aba | Conteúdo |
+|---|---|
+| Geral | Aparência e idioma (idioma, tema Sistema/Claro/Escuro com ícone); Varredura (profundidade padrão) |
+| Projetos | Perfis de projeto em grade de interruptores com "N de M ativos"; Pastas de projetos (a dica cita as padrão) |
+| Regras e exclusões | Regras próprias (nome, tier A/C, pasta; erro de validação do núcleo em linha, foco volta à pasta) e Pastas extras a excluir lado a lado; Sobras de apps (experimental) em linha inteira abaixo |
+| Monitoramento | Bandeja, aviso de pouco espaço (avisa uma vez por cruzamento, rearma acima de 110% do limite), varredura agendada; "Executar limpeza automaticamente: nunca." |
+| Atualizações | Esquerda: estado (versão instalada, resultado da verificação, Verificar agora) e as três preferências. Direita: Histórico de versões |
+
+Fora do protótipo, por falta de dado no núcleo (o `SystemInfoDto` só traz `id` e `label` dos perfis):
+os artefatos de cada perfil e as pastas padrão como chips. Entram quando o DTO expuser esses campos —
+nunca como texto fixo na interface.
+
+Listas vazias mostram o texto em caixa tracejada; remover é botão-ícone com `aria-label` com o
+caminho. Caminhos sempre como texto, em mono, quebrando dentro do card.
+
+### Histórico de versões
+
+- **Agrupado por série** (`X.Y.Z` sem o sufixo de pré-release), mais nova primeiro, cada série um
+  `.grp` recolhível com estado (**estável** / **em beta**), nº de versões e período. A série da versão
+  instalada abre; as outras começam recolhidas.
+- **Série com estável:** a estável fica no topo e as betas dela recolhem atrás de "N betas desta
+  série" (exceto se a instalada for uma delas).
+- **Linha do tempo** dentro da série: marcador verde = instalada (com pílula "instalada"), cheio =
+  estável, vazado = beta.
+- **Cada versão é uma linha inteira clicável** que abre a gaveta de notas existente: `vX.Y.Z`, título,
+  data e contagem por tipo (novidades `--info`, correções `--ok`, conhecidos `--warn`, com singular e
+  plural), derivada do `releaseNotes/catalog.ts`.
+- **Versões sem notas no app**: a interface só conhece o catálogo, então elas viram **uma linha só**,
+  sem botão, abaixo das séries: "Versões anteriores à v{mais antiga do catálogo}: sem notas no app." —
+  nunca um "Ver notas" que não leva a nada. Aparece quando a série mais antiga está visível.
+- **Filtro Todas / Estáveis / Beta** só aparece quando existem os dois tipos. O estado da série
+  (estável / em beta) vem do catálogo, não do filtro. Sem a instalada no filtro, abre a primeira série.
+  Mais de 3 séries: "Mostrar séries anteriores (+N)".
+- Série recolhida fica `inert` (os botões dela não recebem foco). Agrupamento puro em
+  `domain/versionHistory.ts`.
 
 ## Exportação do relatório
 
