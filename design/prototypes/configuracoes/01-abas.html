@@ -1,0 +1,612 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Configurações 01 · Abas e histórico de versões — Disk Cleanup</title>
+<script>(function(){var m;try{m=localStorage.getItem('dc-theme-mode')}catch(e){}if(!m||m==='system')m=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',m)})();</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="../../../apps/desktop/src/styles/app.css">
+<link rel="stylesheet" href="../menu/menu-kit.css">
+<link rel="stylesheet" href="../release-notes/rn-kit.css">
+<style>
+  /* ---------- Cabeçalho + abas ---------- */
+  .st-head { display: flex; flex-direction: column; gap: 16px; }
+  .saved { display: inline-flex; align-items: center; gap: 6px; transition: color 0.3s ease; }
+  .saved.flash { color: var(--ok); }
+  .st-tabs { position: relative; display: flex; gap: 2px; padding: 4px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); align-self: flex-start; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .st-tabs::-webkit-scrollbar { display: none; }
+  .st-tab { position: relative; z-index: 1; min-height: 36px; padding: 0 14px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font: 500 13px var(--font-sans, inherit); cursor: pointer; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; transition: color 0.15s ease; }
+  .st-tab:hover { color: var(--text); }
+  .st-tab[aria-selected="true"] { color: var(--text); font-weight: 600; }
+  .st-tab:focus-visible { outline: 2px solid var(--info); outline-offset: -2px; }
+  .st-tab .count { font-family: var(--font-mono); font-size: 11px; color: var(--muted); padding: 0 5px; border-radius: 4px; background: var(--hover); }
+  .st-ind { position: absolute; z-index: 0; top: 4px; left: 0; height: calc(100% - 8px); border-radius: 7px; background: var(--surface); box-shadow: 0 0 0 1px var(--border), 0 1px 2px rgba(0, 0, 0, 0.08); transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), width 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .st-ind.instant { transition: none; }
+
+  /* ---------- Painéis ---------- */
+  .st-panel { display: grid; gap: 16px; align-items: start; animation: rise 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  .st-panel.cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  @media (max-width: 1100px) { .st-panel.cols { grid-template-columns: minmax(0, 1fr); } }
+  .st-panel.upd { grid-template-columns: minmax(0, 380px) minmax(0, 1fr); }
+  @media (max-width: 980px) { .st-panel.upd { grid-template-columns: minmax(0, 1fr); } }
+  .st-panel.narrow { max-width: 760px; }
+  .card h2 { font-size: 15px; margin: 0; }
+  .card-sub { margin: -8px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+  .set-row .gi-name > span:first-child { font-weight: 600; }
+  .set-row .gi-name .small { line-height: 1.45; }
+  .set-row .select { min-width: 150px; }
+  .rows { display: flex; flex-direction: column; }
+
+  /* Tema: controle segmentado com ícone */
+  .seg-ctl { display: inline-flex; gap: 2px; padding: 3px; border-radius: 9px; background: var(--surface-2); border: 1px solid var(--border); }
+  .seg-ctl button { min-height: 30px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; }
+  .seg-ctl button:hover { color: var(--text); }
+  .seg-ctl button[aria-checked="true"] { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 0 0 1px var(--border); }
+
+  /* Formulário em linha + lista */
+  .add-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .add-row .select { flex: 1 1 180px; min-width: 0; }
+  .add-row .select.path { flex: 3 1 260px; }
+  .add-row .select.tier-sel { flex: 0 0 auto; }
+  .msg { font-size: 12px; display: flex; gap: 6px; align-items: flex-start; }
+  .msg svg { flex: none; margin-top: 1px; }
+  .msg.err { color: var(--err); }
+  .entries { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+  .entries li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); min-width: 0; animation: rise 0.24s ease both; }
+  .entries li .gi-name { flex: 1; }
+  .entries li .mono { font-size: 12px; overflow-wrap: anywhere; }
+  .icon-btn { width: 30px; height: 30px; flex: none; border-radius: 7px; border: 1px solid transparent; background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
+  .icon-btn:hover { background: var(--hover); color: var(--err); border-color: var(--border); }
+  .empty { color: var(--muted); font-size: 12.5px; padding: 10px 12px; border: 1px dashed var(--border); border-radius: 8px; }
+  .chip-line { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-2); font: 12px var(--font-mono); color: var(--muted); }
+  .chip svg { opacity: 0.7; }
+
+  /* Perfis de projeto: grade de interruptores */
+  .profiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: 8px; }
+  .profile { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease, opacity 0.15s ease; }
+  .profile:hover { background: var(--hover); }
+  .profile:has(input:checked) { border-color: var(--border-strong); background: var(--surface-2); }
+  .profile:not(:has(input:checked)) .gi-name { opacity: 0.55; }
+  .profile .gi-name { flex: 1; gap: 2px; }
+  .profile .gi-name b { font-weight: 600; font-size: 13px; }
+  .profile .switch { margin-top: 1px; }
+
+  /* ---------- Atualizações ---------- */
+  .upd-status { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); flex-wrap: wrap; }
+  .upd-status .ico { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; flex: none; color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, var(--surface)); }
+  .upd-status .ico.busy svg { animation: spin 0.9s linear infinite; }
+  .upd-status .ico.busy { color: var(--info); background: color-mix(in srgb, var(--info) 12%, var(--surface)); }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .upd-status .gi-name { flex: 1 1 160px; gap: 2px; }
+
+  .vh-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .vh-tools .seg-ctl button .n { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+  .series { display: flex; flex-direction: column; gap: 8px; }
+  .series .grp-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 10px; }
+  .series .grp-head .s-name { font: 600 13px var(--font-mono); }
+  .series .grp-head .s-meta { color: var(--muted); font-size: 12px; margin-left: auto; white-space: nowrap; }
+  .series .grp-head { flex-wrap: wrap; }
+  @media (max-width: 600px) { .series .grp-head .s-meta { order: 9; flex-basis: 100%; margin-left: 0; white-space: normal; } .series .grp-head .chev { margin-left: auto; } }
+  .series .grp[data-cur="true"] { border-color: var(--border-strong); }
+  .vlist { list-style: none; margin: 0; padding: 0 6px 6px; display: flex; flex-direction: column; }
+  .vrow { position: relative; }
+  .vrow > button, .vrow > .vrow-static { width: 100%; display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 9px 8px; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; text-align: left; }
+  .vrow > button { cursor: pointer; }
+  .vrow > button:hover { background: var(--hover); }
+  .vrow > button:hover .go { color: var(--text); transform: translateX(2px); }
+  .vrow > button:focus-visible { outline: 2px solid var(--info); outline-offset: -2px; }
+  /* Linha do tempo: trilho + marcador */
+  .vrow .rail { position: relative; align-self: stretch; display: flex; justify-content: center; }
+  .vrow .rail::before { content: ''; position: absolute; top: -9px; bottom: -9px; left: 50%; width: 1px; background: var(--border); }
+  .vrow:first-child .rail::before { top: 12px; }
+  .vrow:last-child .rail::before { bottom: calc(100% - 12px); }
+  .vrow .rail i { position: relative; margin-top: 6px; width: 9px; height: 9px; border-radius: 50%; background: var(--surface); border: 2px solid var(--border-strong); }
+  .vrow.stable .rail i { background: var(--text); border-color: var(--text); }
+  .vrow.installed .rail i { background: var(--ok); border-color: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 22%, transparent); }
+  .vrow .v-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .vrow .v-head { font-size: 13px; font-weight: 500; }
+  .vrow .v-sub { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 3px; font-size: 12px; color: var(--muted); }
+  .kc { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; }
+  .kc .dot { width: 6px; height: 6px; }
+  .kc.new { color: var(--info); } .kc.fixed { color: var(--ok); } .kc.known { color: var(--warn); }
+  .vrow .go { color: var(--muted); margin-top: 3px; transition: transform 0.15s ease, color 0.15s ease; }
+  .vrow-static { color: var(--muted); }
+  .vrow-static .v-head { font-weight: 400; }
+  .fold-btn { margin: 2px 0 0 34px; align-self: flex-start; min-height: 28px; padding: 0 10px; border-radius: 6px; border: 1px dashed var(--border-strong); background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .fold-btn:hover { color: var(--text); background: var(--hover); }
+  .pill.beta { color: var(--info); }
+  .pill.stable { color: var(--text); border-color: var(--border-strong); }
+  .vh-foot { display: flex; justify-content: center; }
+
+  .hl-target { box-shadow: 0 0 0 2px var(--info), 0 0 0 6px color-mix(in srgb, var(--info) 18%, transparent) !important; transition: box-shadow 0.3s ease; }
+
+  /* Gaveta de notas (o .drawer real) */
+  .drawer-wrap { bottom: var(--sb-h); }
+  .drawer { width: min(560px, 100%); gap: 14px; animation: dr-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  .drawer-scrim { animation: fade-in 0.25s ease both; }
+  @keyframes dr-in { from { transform: translateX(100%); } }
+  @keyframes fade-in { from { opacity: 0; } }
+  .dr-head { display: flex; align-items: flex-start; gap: 10px; }
+  .dr-head h2 { font-size: 17px; margin: 0; }
+  .dr-list { list-style: none; margin: 0; padding: 0; }
+  .drawer .kind { align-self: flex-start; }
+  .dr-list li { padding: 8px 0; border-top: 1px solid var(--border); font-size: 13px; }
+  .x-btn { width: 30px; height: 30px; margin-left: auto; border-radius: 7px; border: 0; background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; flex: none; }
+  .x-btn:hover { background: var(--hover); color: var(--text); }
+  .proto-bar { left: 50%; right: auto; transform: translateX(-50%); }
+</style>
+</head>
+<body>
+<script>
+(function () {
+  'use strict';
+
+  /* ---------- Ícones (mesmo traçado do menu-kit) ---------- */
+  var P = {
+    disk: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 14h18"/>',
+    diskdot: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 14h18"/><circle cx="17" cy="17" r="0.8"/>',
+    history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>',
+    gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+    chevron: '<path d="M9 6l6 6-6 6"/>', chevdown: '<path d="M6 9l6 6 6-6"/>',
+    shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/>',
+    warn: '<path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/>',
+    check: '<path d="M5 12l5 5L20 7"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
+    lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    cpu: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
+    trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+    folder: '<path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+    rule: '<path d="M4 6h16M4 12h10M4 18h6"/><path d="M17 15l2 2 3-3"/>',
+    bell: '<path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+    box: '<path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/>',
+    download: '<path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/>',
+    refresh: '<path d="M20 11a8 8 0 0 0-14.5-4.5L4 8"/><path d="M4 3v5h5"/><path d="M4 13a8 8 0 0 0 14.5 4.5L20 16"/><path d="M20 21v-5h-5"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
+    monitor: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+    spark: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"/>',
+    grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>'
+  };
+  function icon(n, s, w) { return '<svg width="' + (s || 16) + '" height="' + (s || 16) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (w || 1.8) + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (P[n] || '') + '</svg>'; }
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+
+  /* ---------- Idioma ---------- */
+  var lang = 'pt';
+  try { lang = localStorage.getItem('dc-rn-lang') || 'pt'; } catch (e) { /* sem storage */ }
+  function L(pt, en) { return lang === 'pt' ? pt : en; }
+  function t(o) { return o == null ? '' : typeof o === 'string' ? o : (o[lang] != null ? o[lang] : o.pt); }
+  function fmtDate(iso) { return new Date(iso + 'T12:00:00').toLocaleDateString(lang === 'pt' ? 'pt-BR' : 'en-US', { day: 'numeric', month: 'short', year: 'numeric' }); }
+  function fmtShort(iso) { return new Date(iso + 'T12:00:00').toLocaleDateString(lang === 'pt' ? 'pt-BR' : 'en-US', { day: 'numeric', month: 'short' }); }
+
+  /* ---------- Dados ----------
+     Perfis: catalog/windows.toml ([[project]]). Versões "hoje": tags reais v0.1.0-beta.1..8;
+     notas no app só da beta.6 em diante (src/releaseNotes/catalog.ts). "Daqui a 1 ano" é simulado. */
+  var PROFILES = [
+    { id: 'node', label: 'Node.js', art: 'node_modules, .next, .nuxt, .turbo, .parcel-cache' },
+    { id: 'rust', label: 'Rust', art: 'target' },
+    { id: 'python', label: 'Python', art: '.venv, venv, .tox, .mypy_cache, .pytest_cache' },
+    { id: 'gradle', label: 'Gradle', art: 'build, .gradle' },
+    { id: 'maven', label: 'Maven', art: 'target' },
+    { id: 'dotnet', label: '.NET', art: 'bin, obj' }
+  ];
+  var DEFAULT_ROOTS = ['source\\repos', 'workspace', 'projects', 'dev'];
+
+  var NOTES = {
+    '0.1.0-beta.8': { h: { pt: 'Notas de versão no app', en: 'In-app release notes' }, k: { new: 2, fixed: 0, known: 3 },
+      items: [['new', { pt: 'O que mudou, depois de cada atualização', en: 'What changed, after every update' }], ['new', { pt: 'Histórico de versões', en: 'Version history' }],
+        ['known', { pt: 'Vindo de uma versão anterior, só aparecem as notas desta', en: 'Coming from an earlier version, only these notes show' }],
+        ['known', { pt: 'Atualização automática não verificada fora do Windows', en: 'Automatic update not verified outside Windows' }], ['known', { pt: 'A CLI ainda não vem nos pacotes', en: 'The CLI is not in the packages yet' }]] },
+    '0.1.0-beta.7': { h: { pt: 'Lixeira, mapa do volume e duplicados', en: 'Recycle Bin, volume map and duplicates' }, k: { new: 8, fixed: 2, known: 3 },
+      items: [['new', { pt: 'Lixeira como destino, tier a tier', en: 'Recycle Bin as a destination, tier by tier' }], ['new', { pt: 'Mapa do volume', en: 'Volume map' }],
+        ['new', { pt: 'Duplicados, confirmados byte a byte', en: 'Duplicates, confirmed byte by byte' }], ['new', { pt: 'Artefatos de projeto por idade', en: 'Project artifacts by age' }],
+        ['new', { pt: 'Maiores arquivos do perfil', en: 'Largest files in your profile' }], ['new', { pt: 'Regras próprias e perfis de projeto', en: 'Own rules and project profiles' }],
+        ['new', { pt: 'Bandeja, aviso de pouco espaço e varredura agendada', en: 'Tray, low-space alert and scheduled scan' }], ['new', { pt: 'Sobras de apps desinstalados', en: 'Leftovers of uninstalled apps' }],
+        ['fixed', { pt: 'Alvo que contém uma exclusão agora é recusado', en: 'A target that contains an exclusion is now refused' }],
+        ['fixed', { pt: 'A guarda final recusa alvo que contém pasta protegida', en: 'The final guard refuses a target that contains a protected folder' }],
+        ['known', { pt: 'Sobras têm falsos positivos', en: 'Leftovers have false positives' }], ['known', { pt: 'Atualização automática não verificada fora do Windows', en: 'Automatic update not verified outside Windows' }],
+        ['known', { pt: 'A CLI ainda não vem nos pacotes', en: 'The CLI is not in the packages yet' }]] },
+    '0.1.0-beta.6': { h: { pt: 'Barra de status e fluxo passo a passo', en: 'Status bar and step-by-step flow' }, k: { new: 5, fixed: 0, known: 0 },
+      items: [['new', { pt: 'Barra de status no rodapé', en: 'Status bar in the footer' }], ['new', { pt: 'Aprovação colada no botão Aprovar', en: 'Approval right under the Approve button' }],
+        ['new', { pt: 'Execução guiada passo a passo', en: 'Step-by-step guided execution' }], ['new', { pt: 'Cartão ao vivo da varredura', en: 'Live survey card' }], ['new', { pt: 'Troca de tema em círculo', en: 'Circular theme reveal' }]] }
+  };
+  var TODAY = [
+    ['0.1.0-beta.8', '2026-11-27'], ['0.1.0-beta.7', '2026-11-27'], ['0.1.0-beta.6', '2026-11-26'], ['0.1.0-beta.5', '2026-11-25'],
+    ['0.1.0-beta.4', '2026-11-23'], ['0.1.0-beta.3', '2026-11-23'], ['0.1.0-beta.2', '2026-11-23'], ['0.1.0-beta.1', '2026-11-23']
+  ];
+  /* Simulado: 1 ano de versões, para ver a lista crescer (27 versões). */
+  function simulated() {
+    var out = [], d = new Date('2027-11-20T12:00:00');
+    function push(v) { out.push([v, d.toISOString().slice(0, 10)]); d = new Date(d.getTime() - 86400000 * (3 + (out.length % 4) * 2)); }
+    push('0.5.0-beta.2'); push('0.5.0-beta.1');
+    push('0.4.1'); push('0.4.0'); ['4', '3', '2', '1'].forEach(function (n) { push('0.4.0-beta.' + n); });
+    push('0.3.0'); ['5', '4', '3', '2', '1'].forEach(function (n) { push('0.3.0-beta.' + n); });
+    push('0.2.0'); ['3', '2', '1'].forEach(function (n) { push('0.2.0-beta.' + n); });
+    push('0.1.0'); return out.concat(TODAY.map(function (x) { return x.slice(); }));
+  }
+  var SIM_HEAD = [
+    { pt: 'Agendamento por volume', en: 'Per-volume scheduling' }, { pt: 'Exportação do plano em CSV', en: 'Plan export as CSV' },
+    { pt: 'Correções na Lixeira do macOS', en: 'macOS Trash fixes' }, { pt: 'Comparação de varreduras por perfil', en: 'Scan comparison by profile' },
+    { pt: 'Regras próprias com curinga', en: 'Own rules with wildcards' }, { pt: 'Desempenho da varredura', en: 'Survey performance' }
+  ];
+  function simNotes(v, i) {
+    if (NOTES[v]) return NOTES[v];
+    if (/^0\.1\.0-beta\.[1-5]$/.test(v)) return null;
+    var n = { new: (i % 4) + (isStable(v) ? 3 : 1), fixed: i % 3, known: i % 2 };
+    var items = [];
+    for (var a = 0; a < n.new; a++) items.push(['new', { pt: 'Novidade de exemplo ' + (a + 1), en: 'Sample feature ' + (a + 1) }]);
+    for (var b = 0; b < n.fixed; b++) items.push(['fixed', { pt: 'Correção de exemplo ' + (b + 1), en: 'Sample fix ' + (b + 1) }]);
+    for (var c = 0; c < n.known; c++) items.push(['known', { pt: 'Problema conhecido de exemplo', en: 'Sample known issue' }]);
+    return { h: isStable(v) ? { pt: 'Versão estável ' + v, en: 'Stable release ' + v } : SIM_HEAD[i % SIM_HEAD.length], k: n, items: items, sim: true };
+  }
+  function isStable(v) { return v.indexOf('-') < 0; }
+  function base(v) { return v.split('-')[0]; }
+  function shortV(v) { return isStable(v) ? v : v.split('-')[1]; }
+
+  /* ---------- Estado ---------- */
+  var S = {
+    tab: 'general', data: 'today', lang: 'auto', theme: 'dark', depth: '2',
+    profiles: { node: true, rust: true, python: true, gradle: true, maven: true, dotnet: true },
+    roots: [], exclusions: [], rules: [{ label: 'Cache do render', path: 'D:\\render-cache', tier: 'A' }], ruleErr: '', orphans: false,
+    tray: true, low: '15', schedule: 'off', auto: true, beta: true, notes: true, check: 'idle',
+    vfilter: 'all', open: {}, unfold: {}, showAll: false, drawer: null
+  };
+  function versions() { return S.data === 'today' ? TODAY : simulated(); }
+  function installed() { return S.data === 'today' ? '0.1.0-beta.8' : '0.5.0-beta.2'; }
+
+  var TABS = [
+    { id: 'general', icon: 'gear', l: function () { return L('Geral', 'General'); } },
+    { id: 'projects', icon: 'box', l: function () { return L('Projetos', 'Projects'); }, n: function () { return S.roots.length ? S.roots.length : ''; } },
+    { id: 'rules', icon: 'rule', l: function () { return L('Regras e exclusões', 'Rules & exclusions'); }, n: function () { return (S.rules.length + S.exclusions.length) || ''; } },
+    { id: 'monitor', icon: 'bell', l: function () { return L('Monitoramento', 'Monitoring'); } },
+    { id: 'updates', icon: 'download', l: function () { return L('Atualizações', 'Updates'); } }
+  ];
+
+  /* ---------- Moldura ---------- */
+  document.body.insertAdjacentHTML('afterbegin',
+    '<div class="layout"><aside class="sidebar"><div class="brand"><span class="brand-mark">' + icon('diskdot', 18) + '</span>' +
+    '<div class="brand-text"><span class="brand-name">Disk Cleanup</span><span class="small muted" id="tagline"></span></div></div>' +
+    '<nav class="nav" id="nav"><a href="#" data-sec="cleanup">' + icon('disk') + '<span data-l="cleanup"></span></a>' +
+    '<a href="#" data-sec="history">' + icon('history') + '<span data-l="history"></span></a>' +
+    '<a href="#" data-sec="settings" aria-current="page">' + icon('gear') + '<span data-l="settings"></span></a></nav></aside>' +
+    '<main class="main"><div class="container" id="page"></div></main></div>' +
+    '<footer class="statusbar"><span class="sb-item"><span class="sb-dot"></span><span data-l="ready"></span></span><span class="sb-sep"></span>' +
+    '<span class="sb-item">' + icon('disk', 13) + '<span class="mono">C:\\</span></span><span class="sb-item">' + icon('cpu', 13) + 'windows</span>' +
+    '<span class="sb-item"><span style="color:var(--ok);display:inline-flex">' + icon('shield', 13) + '</span><span data-l="explicit"></span></span>' +
+    '<span class="sb-right"><button type="button" class="sb-item" id="sb-ver"></button></span></footer>');
+  var SHELL = {
+    cleanup: function () { return L('Limpeza', 'Cleanup'); }, history: function () { return L('Histórico', 'History'); },
+    settings: function () { return L('Configurações', 'Settings'); }, ready: function () { return L('Pronto', 'Ready'); },
+    explicit: function () { return L('Aprovação explícita', 'Explicit approval'); }
+  };
+
+  /* ---------- Render ---------- */
+  var page = document.getElementById('page');
+  function render() {
+    document.getElementById('tagline').textContent = L('Limpeza com aprovação', 'Cleanup with approval');
+    document.querySelectorAll('[data-l]').forEach(function (el) { el.textContent = SHELL[el.getAttribute('data-l')](); });
+    var ver = document.getElementById('sb-ver');
+    ver.innerHTML = '<span class="mono">v' + installed() + '</span>';
+    ver.title = L('Versão instalada · atualizações em Configurações', 'Installed version · updates in Settings');
+
+    page.innerHTML =
+      '<div class="st-head"><header class="page-head"><div class="titles"><span class="label-caps">' + L('Preferências', 'Preferences') + '</span><h1>' + L('Configurações', 'Settings') + '</h1></div>' +
+      '<span class="small muted saved" id="saved">' + icon('check', 13, 2.2) + L('Salvo automaticamente neste computador.', 'Saved automatically on this computer.') + '</span></header>' +
+      '<div class="st-tabs" role="tablist" aria-label="' + L('Seções das configurações', 'Settings sections') + '"><span class="st-ind instant" aria-hidden="true"></span>' +
+      TABS.map(function (tb) {
+        var n = tb.n ? tb.n() : '', sel = tb.id === S.tab;
+        return '<button type="button" class="st-tab" role="tab" id="tab-' + tb.id + '" aria-controls="panel" aria-selected="' + sel + '" tabindex="' + (sel ? 0 : -1) + '" data-tab="' + tb.id + '">' +
+          icon(tb.icon, 15) + tb.l() + (n ? '<span class="count">' + n + '</span>' : '') + '</button>';
+      }).join('') + '</div></div>' +
+      '<div id="panel" role="tabpanel" aria-labelledby="tab-' + S.tab + '">' + PANELS[S.tab]() + '</div>' + spec();
+    wire();
+    placeIndicator(true);
+  }
+
+  function row(title, hint, ctl) {
+    return '<div class="set-row"><span class="gi-name"><span>' + title + '</span>' + (hint ? '<span class="small muted">' + hint + '</span>' : '') + '</span>' + ctl + '</div>';
+  }
+  function sw(key, label) { return '<span class="switch"><input type="checkbox" data-sw="' + key + '"' + (S[key] ? ' checked' : '') + ' aria-label="' + esc(label) + '"><i></i></span>'; }
+  function select(key, opts, label) {
+    return '<select class="select" data-sel="' + key + '" aria-label="' + esc(label) + '">' + opts.map(function (o) { return '<option value="' + o[0] + '"' + (String(S[key]) === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>';
+  }
+  function list(arr, kind, emptyTxt) {
+    if (!arr.length) return '<div class="empty">' + emptyTxt + '</div>';
+    return '<ul class="entries">' + arr.map(function (p, i) {
+      return '<li><span style="color:var(--muted);display:inline-flex">' + icon('folder', 15) + '</span><span class="gi-name"><span class="mono">' + esc(p) + '</span></span>' +
+        '<button type="button" class="icon-btn" data-del="' + kind + ':' + i + '" aria-label="' + esc(L('Remover ', 'Remove ') + p) + '">' + icon('trash', 15) + '</button></li>';
+    }).join('') + '</ul>';
+  }
+
+  var PANELS = {
+    general: function () {
+      var themes = [['system', 'monitor', L('Sistema', 'System')], ['light', 'sun', L('Claro', 'Light')], ['dark', 'moon', L('Escuro', 'Dark')]];
+      return '<div class="st-panel narrow"><section class="card"><h2>' + L('Aparência e idioma', 'Appearance and language') + '</h2><div class="rows">' +
+        row(L('Idioma', 'Language'), '',
+          select('lang', [['auto', L('Automático (sistema: Português)', 'Automatic (system: Portuguese)')], ['pt', 'Português'], ['en', 'English']], L('Idioma', 'Language'))) +
+        row(L('Tema', 'Theme'), '', '<div class="seg-ctl" role="radiogroup" aria-label="' + L('Tema', 'Theme') + '">' + themes.map(function (th) {
+          return '<button type="button" role="radio" aria-checked="' + (S.theme === th[0]) + '" data-theme-opt="' + th[0] + '">' + icon(th[1], 14) + th[2] + '</button>';
+        }).join('') + '</div>') + '</div></section>' +
+        '<section class="card"><h2>' + L('Varredura', 'Survey') + '</h2><div class="rows">' +
+        row(L('Profundidade padrão da varredura', 'Default scan depth'), '',
+          select('depth', [['2', L('2 níveis', '2 levels')], ['1', L('1 nível', '1 level')]], L('Profundidade padrão', 'Default depth'))) + '</div></section></div>';
+    },
+    projects: function () {
+      var on = PROFILES.filter(function (p) { return S.profiles[p.id]; }).length;
+      return '<div class="st-panel cols">' +
+        '<section class="card"><div class="card-head"><h2>' + L('Perfis de projeto', 'Project profiles') + '</h2><span class="small muted">' + on + ' ' + L('de', 'of') + ' ' + PROFILES.length + ' ' + L('ativos', 'active') + '</span></div>' +
+        '<p class="card-sub">' + L('Quais artefatos de projeto procurar nas pastas de projetos.', 'Which project artifacts to look for in the project folders.') + '</p>' +
+        '<div class="profiles">' + PROFILES.map(function (p) {
+          return '<label class="profile"><span class="gi-name"><b>' + p.label + '</b><span class="gi-path" title="' + p.art + '">' + p.art + '</span></span>' +
+            '<span class="switch"><input type="checkbox" data-prof="' + p.id + '"' + (S.profiles[p.id] ? ' checked' : '') + '><i></i></span></label>';
+        }).join('') + '</div></section>' +
+        '<section class="card"><h2>' + L('Pastas de projetos', 'Project folders') + '</h2>' +
+        '<p class="card-sub">' + L('Onde procurar os artefatos acima. Valem a partir da próxima classificação.', 'Where to look for the artifacts above. Applied from the next classification.') + '</p>' +
+        '<div class="chip-line"><span class="small muted">' + L('Padrão:', 'Default:') + '</span>' + DEFAULT_ROOTS.map(function (r) { return '<span class="chip" title="' + L('Pasta padrão, sempre incluída', 'Default folder, always included') + '">' + icon('lock', 11) + esc(r) + '</span>'; }).join('') + '</div>' +
+        '<form class="add-row" data-add="roots"><input class="select mono path" placeholder="' + L('Caminho absoluto, ex.: D:\\code', 'Absolute path, e.g. D:\\code') + '" aria-label="' + L('Pasta de projetos', 'Projects folder') + '"><button class="btn" type="submit">' + L('Adicionar', 'Add') + '</button></form>' +
+        list(S.roots, 'roots', L('Só as pastas padrão.', 'Default folders only.')) + '</section></div>';
+    },
+    rules: function () {
+      return '<div class="st-panel cols">' +
+        '<section class="card" id="card-rules"><div class="card-head"><h2>' + L('Regras próprias', 'Own rules') + '</h2><span class="small muted">' + S.rules.length + '</span></div>' +
+        '<p class="card-sub">' + L('Pastas que você sabe que são descartáveis. Passam pelas mesmas exclusões e guardas do catálogo: só ampliam, nunca removem uma proteção.', 'Folders you know are disposable. They go through the same exclusions and guards as the catalog: they only widen, never remove a protection.') + '</p>' +
+        '<form class="stack-sm" data-add="rules"><div class="add-row"><input class="select" name="label" placeholder="' + L('Nome (opcional)', 'Name (optional)') + '">' +
+        '<select class="select tier-sel" name="tier" aria-label="Tier"><option value="A">A · Cache</option><option value="C">C · ' + L('Regeneráveis', 'Regenerable') + '</option></select></div>' +
+        '<div class="add-row"><input class="select mono path" name="path" placeholder="' + L('Pasta (aceita %VARIAVEL% e ~)', 'Folder (accepts %VARIABLE% and ~)') + '" aria-label="' + L('Pasta', 'Folder') + '"><button class="btn" type="submit">' + L('Adicionar', 'Add') + '</button></div>' +
+        (S.ruleErr ? '<p class="msg err" role="alert">' + icon('warn', 14) + esc(S.ruleErr) + '</p>' : '') + '</form>' +
+        (S.rules.length ? '<ul class="entries">' + S.rules.map(function (r, i) {
+          return '<li><span class="tier"><span class="sq" style="background:var(--t' + r.tier + ')"></span>' + r.tier + '</span><span class="gi-name"><span>' + esc(r.label || r.path) + '</span><span class="gi-path">' + esc(r.path) + '</span></span>' +
+            '<button type="button" class="icon-btn" data-del="rules:' + i + '" aria-label="' + esc(L('Remover ', 'Remove ') + r.path) + '">' + icon('trash', 15) + '</button></li>';
+        }).join('') + '</ul>' : '<div class="empty">' + L('Nenhuma regra própria.', 'No own rules.') + '</div>') + '</section>' +
+        '<section class="card"><div class="card-head"><h2>' + L('Pastas extras a excluir', 'Extra folders to exclude') + '</h2><span class="small muted">' + S.exclusions.length + '</span></div>' +
+        '<p class="card-sub">' + L('Somam às exclusões obrigatórias do sistema; nunca removem nenhuma. Valem a partir da próxima classificação.', 'Added on top of the mandatory system exclusions; they never remove any. Applied from the next classification.') + '</p>' +
+        '<form class="add-row" data-add="exclusions"><input class="select mono path" placeholder="' + L('Caminho absoluto da pasta', 'Absolute folder path') + '" aria-label="' + L('Pasta a excluir', 'Folder to exclude') + '"><button class="btn" type="submit">' + L('Adicionar', 'Add') + '</button></form>' +
+        list(S.exclusions, 'exclusions', L('Nenhuma pasta extra.', 'No extra folders.')) + '</section>' +
+        '<section class="card" style="grid-column:1/-1"><div class="rows">' +
+        row(L('Procurar sobras de apps desinstalados', 'Look for leftovers of uninstalled apps') + ' <span class="kind exp" style="margin-left:6px">' + L('Experimental', 'Experimental') + '</span>',
+          L('Só no Windows: pasta em AppData sem programa no registro de desinstalação e parada há 90+ dias. Há falsos positivos: nada vem marcado e o padrão é a Lixeira.', 'Windows only: AppData folder with no program in the uninstall registry and idle for 90+ days. There are false positives: nothing is checked and the default is the Recycle Bin.'),
+          sw('orphans', L('Sobras de apps', 'App leftovers'))) + '</div></section></div>';
+    },
+    monitor: function () {
+      var lows = [['0', L('Desligado', 'Off')], ['10', '10 GB'], ['15', '15 GB'], ['25', '25 GB'], ['50', '50 GB']];
+      var sch = [['off', L('Desligada', 'Off')], ['daily', L('Diária', 'Daily')], ['weekly', L('Semanal', 'Weekly')], ['monthly', L('Mensal', 'Monthly')]];
+      return '<div class="st-panel narrow"><section class="card"><h2>' + L('Monitoramento', 'Monitoring') + '</h2>' +
+        '<p class="card-sub">' + L('Só lê: mede o espaço livre e agenda varreduras. Nenhuma limpeza roda sem a sua aprovação.', 'Read-only: measures free space and schedules scans. No cleanup runs without your approval.') + '</p><div class="rows">' +
+        row(L('Ícone na bandeja', 'Tray icon'), L('Fechar a janela mantém o app na bandeja, com “Varrer agora”.', 'Closing the window keeps the app in the tray, with “Scan now”.'), sw('tray', L('Ícone na bandeja', 'Tray icon'))) +
+        row(L('Avisar com o livre abaixo de', 'Warn when free space is below'), L('Avisa uma vez ao cruzar o limite; volta a avisar depois que o livre passar de 110% dele.', 'Warns once when crossing the limit; warns again after free space goes above 110% of it.'), select('low', lows, L('Limite de espaço livre', 'Free space limit'))) +
+        row(L('Varredura agendada (somente leitura)', 'Scheduled scan (read-only)'), '', select('schedule', sch, L('Varredura agendada', 'Scheduled scan'))) +
+        '</div><div class="note">' + icon('shield') + '<span>' + L('Executar limpeza automaticamente: <b>nunca</b>.', 'Run cleanup automatically: <b>never</b>.') + '</span></div></section></div>';
+    },
+    updates: function () {
+      var st = S.check;
+      var stIco = st === 'checking' ? '<span class="ico busy">' + icon('refresh', 16) + '</span>' : '<span class="ico">' + icon('check', 16, 2.2) + '</span>';
+      var stTxt = st === 'checking' ? L('Verificando…', 'Checking…') : L('Você está na versão mais recente.', 'You’re on the latest version.');
+      return '<div class="st-panel upd">' +
+        '<section class="card" id="card-upd"><h2>' + L('Atualizações', 'Updates') + '</h2>' +
+        '<div class="upd-status" role="status">' + stIco + '<span class="gi-name"><span class="mono" style="font-size:12.5px">v' + installed() + '</span><span class="small muted">' + stTxt + '</span></span>' +
+        '<button type="button" class="btn" id="check"' + (st === 'checking' ? ' disabled' : '') + '>' + L('Verificar agora', 'Check now') + '</button></div><div class="rows">' +
+        row(L('Atualizar automaticamente', 'Update automatically'), L('Verifica ao abrir e baixa em segundo plano. A instalação só acontece quando você clica em reiniciar.', 'Checks on launch and downloads in the background. Installing only happens when you click restart.'), sw('auto', L('Atualizar automaticamente', 'Update automatically'))) +
+        row(L('Receber versões beta', 'Receive beta versions'), L('Prévias publicadas antes da versão estável, para teste.', 'Previews published ahead of the stable version, for testing.'), sw('beta', L('Receber versões beta', 'Receive beta versions'))) +
+        row(L('Mostrar novidades depois de atualizar', 'Show what’s new after updating'), L('Uma vez por versão, sem interromper. Desligado, as notas continuam aqui.', 'Once per version, without interrupting. When off, the notes stay here.'), sw('notes', L('Mostrar novidades', 'Show what’s new'))) +
+        '</div></section>' + vhistory() + '</div>';
+    }
+  };
+
+  /* ---------- Histórico de versões ----------
+     Agrupa por série (X.Y.Z): a estável no topo e as betas dela recolhidas atrás de "N betas".
+     Série sem estável = "em beta", betas visíveis. Versões sem notas no app viram uma linha só. */
+  function vhistory() {
+    var all = versions(), inst = installed();
+    var stables = all.filter(function (x) { return isStable(x[0]); }).length, betas = all.length - stables;
+    var shown = all.filter(function (x) { return S.vfilter === 'all' || (S.vfilter === 'stable' ? isStable(x[0]) : !isStable(x[0])); });
+    var groups = [], byBase = {};
+    shown.forEach(function (x, i) {
+      var b = base(x[0]);
+      if (!byBase[b]) { byBase[b] = { base: b, list: [] }; groups.push(byBase[b]); }
+      byBase[b].list.push({ v: x[0], date: x[1], n: simNotes(x[0], i) });
+    });
+    var LIMIT = 3, visible = S.showAll ? groups : groups.slice(0, LIMIT);
+    var filt = stables && betas ? '<div class="seg-ctl" role="radiogroup" aria-label="' + L('Filtrar versões', 'Filter versions') + '">' +
+      [['all', L('Todas', 'All'), all.length], ['stable', L('Estáveis', 'Stable'), stables], ['beta', 'Beta', betas]].map(function (f) {
+        return '<button type="button" role="radio" aria-checked="' + (S.vfilter === f[0]) + '" data-vf="' + f[0] + '">' + f[1] + ' <span class="n">' + f[2] + '</span></button>';
+      }).join('') + '</div>' : '';
+
+    return '<section class="card" id="card-vh"><div class="vh-tools"><h2>' + L('Histórico de versões', 'Version history') + '</h2><span class="small muted">' + all.length + ' ' + L('versões', 'versions') + '</span><span class="spacer"></span>' + filt + '</div>' +
+      '<div class="series">' + visible.map(function (g) { return series(g, inst); }).join('') + '</div>' +
+      (groups.length > LIMIT ? '<div class="vh-foot"><button type="button" class="btn" id="vh-more">' + (S.showAll ? L('Mostrar só as recentes', 'Show recent only') : L('Mostrar séries anteriores', 'Show earlier series') + ' <span class="mono muted">+' + (groups.length - LIMIT) + '</span>') + '</button></div>' : '') +
+      '</section>';
+  }
+
+  function series(g, inst) {
+    var hasInst = g.list.some(function (x) { return x.v === inst; });
+    var stable = g.list.filter(function (x) { return isStable(x.v); })[0];
+    var bs = g.list.filter(function (x) { return !isStable(x.v); });
+    var open = S.open[g.base] != null ? S.open[g.base] : hasInst;
+    var dates = g.list.map(function (x) { return x.date; }).sort();
+    var range = dates[0] === dates[dates.length - 1] ? fmtShort(dates[0]) : fmtShort(dates[0]) + ' – ' + fmtShort(dates[dates.length - 1]);
+    var state = stable ? '<span class="pill stable">' + L('estável', 'stable') + '</span>' : '<span class="pill beta">' + L('em beta', 'in beta') + '</span>';
+    var count = g.list.length + ' ' + (g.list.length === 1 ? L('versão', 'version') : L('versões', 'versions'));
+
+    var rows = [];
+    if (stable) rows.push(vrow(stable, inst));
+    var fold = stable && bs.length && !S.unfold[g.base] && !bs.some(function (x) { return x.v === inst; });
+    if (!fold) {
+      // Betas sem notas no app (anteriores ao recurso): uma linha só.
+      var withN = bs.filter(function (x) { return x.n; }), without = bs.filter(function (x) { return !x.n; });
+      withN.forEach(function (x) { rows.push(vrow(x, inst)); });
+      if (without.length) rows.push('<li class="vrow"><div class="vrow-static"><span class="rail"><i></i></span><span><span class="v-top"><span class="ver-chip">' +
+        shortV(without[without.length - 1].v) + ' – ' + shortV(without[0].v) + '</span></span><span class="v-sub">' +
+        fmtShort(without[without.length - 1].date) + ' – ' + fmtShort(without[0].date) + ' · ' + L('anteriores às notas no app', 'before in-app notes') + '</span></span><span></span></div></li>');
+    }
+    return '<div class="grp" data-open="' + open + '" data-cur="' + hasInst + '"><button type="button" class="grp-head" data-series="' + g.base + '" aria-expanded="' + open + '">' +
+      '<span class="s-name">' + g.base + '</span>' + state + (hasInst ? '<span class="pill ok"><span class="dot"></span>' + L('instalada', 'installed') + '</span>' : '') +
+      '<span class="s-meta">' + count + ' · ' + range + '</span><span class="chev">' + icon('chevdown', 16) + '</span></button>' +
+      '<div class="grp-body"><div><ul class="vlist">' + rows.join('') + '</ul>' +
+      (stable && bs.length ? '<div style="padding:0 6px 10px"><button type="button" class="fold-btn" data-unfold="' + g.base + '">' + icon(fold ? 'chevdown' : 'chevron', 13) +
+        (fold ? bs.length + ' ' + L('betas desta série', 'betas of this series') : L('Recolher betas', 'Collapse betas')) + '</button></div>' : '') +
+      '</div></div></div>';
+  }
+
+  function vrow(x, inst) {
+    var n = x.n, isI = x.v === inst;
+    var counts = n ? ['new', 'fixed', 'known'].filter(function (k) { return n.k[k]; }).map(function (k) {
+      return '<span class="kc ' + k + '"><span class="dot"></span>' + n.k[k] + ' ' + (n.k[k] === 1 ? { new: L('novidade', 'new'), fixed: L('correção', 'fix'), known: L('conhecido', 'known issue') } : { new: L('novidades', 'new'), fixed: L('correções', 'fixes'), known: L('conhecidos', 'known issues') })[k] + '</span>';
+    }).join('') : '';
+    return '<li class="vrow' + (isStable(x.v) ? ' stable' : '') + (isI ? ' installed' : '') + '"><button type="button" data-notes="' + x.v + '" aria-label="' + esc(L('Ver notas da ', 'See notes for ') + x.v) + '">' +
+      '<span class="rail"><i></i></span><span style="min-width:0"><span class="v-top"><span class="ver-chip">v' + x.v + '</span>' + (isI ? '<span class="pill ok"><span class="dot"></span>' + L('instalada', 'installed') + '</span>' : '') +
+      '<span class="v-head">' + esc(t(n.h)) + '</span></span><span class="v-sub"><span>' + fmtDate(x.date) + '</span>' + counts + '</span></span>' +
+      '<span class="go small" style="display:inline-flex;align-items:center;gap:4px">' + L('Notas', 'Notes') + icon('chevron', 14) + '</span></button></li>';
+  }
+
+  /* ---------- Gaveta de notas ---------- */
+  function openDrawer(v) {
+    var x = versions().filter(function (y) { return y[0] === v; })[0], n = simNotes(v, versions().indexOf(x));
+    var w = document.createElement('div'); w.className = 'drawer-wrap'; w.id = 'dr';
+    var groups = [['new', L('Novidades', 'New')], ['fixed', L('Correções', 'Fixes')], ['known', L('Problemas conhecidos', 'Known issues')]].map(function (k) {
+      var it = n.items.filter(function (i) { return i[0] === k[0]; }); if (!it.length) return '';
+      return '<div class="stack-sm"><span class="kind ' + k[0] + '">' + k[1] + ' · ' + it.length + '</span><ul class="dr-list">' + it.map(function (i) { return '<li>' + esc(t(i[1])) + '</li>'; }).join('') + '</ul></div>';
+    }).join('');
+    w.innerHTML = '<div class="drawer-scrim"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dr-t"><div class="dr-head"><div style="display:flex;flex-direction:column;gap:4px">' +
+      '<span class="label-caps">' + L('Notas de versão', 'Release notes') + '</span><h2 id="dr-t">' + esc(t(n.h)) + '</h2><span class="small muted"><span class="ver-chip">v' + v + '</span> · ' + fmtDate(x[1]) + '</span></div>' +
+      '<button type="button" class="x-btn" aria-label="' + L('Fechar', 'Close') + '">' + icon('x', 16, 2) + '</button></div>' +
+      (n.sim ? '<div class="note">' + icon('info') + '<span>' + L('Conteúdo simulado. No app, esta é a gaveta de notas já implementada.', 'Simulated content. In the app, this is the release-notes drawer already implemented.') + '</span></div>' : '') +
+      groups + '</aside>';
+    document.body.appendChild(w);
+    var prev = document.activeElement;
+    function close() { w.remove(); document.removeEventListener('keydown', key); if (prev) prev.focus(); }
+    function key(e) { if (e.key === 'Escape') close(); }
+    document.addEventListener('keydown', key);
+    w.querySelector('.drawer-scrim').onclick = close;
+    w.querySelector('.x-btn').onclick = close;
+    w.querySelector('.x-btn').focus();
+  }
+
+  /* ---------- Abas: indicador deslizante e teclado ---------- */
+  function placeIndicator(instant) {
+    var bar = page.querySelector('.st-tabs'), sel = bar && bar.querySelector('[aria-selected="true"]'), ind = bar && bar.querySelector('.st-ind');
+    if (!sel) return;
+    if (!instant) ind.classList.remove('instant');
+    ind.style.width = sel.offsetWidth + 'px';
+    ind.style.transform = 'translateX(' + sel.offsetLeft + 'px)';
+  }
+  function selectTab(id, focus) {
+    if (id === S.tab) return;
+    var old = page.querySelector('.st-ind');
+    var oldStyle = old ? { w: old.style.width, tr: old.style.transform } : null;
+    S.tab = id;
+    try { window.history.replaceState(null, '', '#' + id); } catch (e) { /* file:// */ }
+    render();
+    var ind = page.querySelector('.st-ind');
+    if (oldStyle) { ind.style.width = oldStyle.w; ind.style.transform = oldStyle.tr; void ind.offsetWidth; }
+    placeIndicator(false);
+    if (focus) page.querySelector('[data-tab="' + id + '"]').focus();
+  }
+
+  function flashSaved() {
+    var s = document.getElementById('saved'); if (!s) return;
+    s.classList.add('flash'); clearTimeout(flashSaved.t); flashSaved.t = setTimeout(function () { s.classList.remove('flash'); }, 900);
+  }
+  function soft() { var y = window.scrollY; var tab = S.tab; render(); window.scrollTo(0, y); flashSaved(); return tab; }
+
+  function wire() {
+    page.querySelectorAll('[data-tab]').forEach(function (b) {
+      b.onclick = function () { selectTab(b.getAttribute('data-tab')); };
+      b.onkeydown = function (e) {
+        var ids = TABS.map(function (x) { return x.id; }), i = ids.indexOf(S.tab), j = null;
+        if (e.key === 'ArrowRight') j = (i + 1) % ids.length; else if (e.key === 'ArrowLeft') j = (i - 1 + ids.length) % ids.length;
+        else if (e.key === 'Home') j = 0; else if (e.key === 'End') j = ids.length - 1;
+        if (j != null) { e.preventDefault(); selectTab(ids[j], true); }
+      };
+    });
+    page.querySelectorAll('[data-sw]').forEach(function (i) { i.onchange = function () { S[i.getAttribute('data-sw')] = i.checked; soft(); }; });
+    page.querySelectorAll('[data-sel]').forEach(function (s) { s.onchange = function () { S[s.getAttribute('data-sel')] = s.value; flashSaved(); }; });
+    page.querySelectorAll('[data-prof]').forEach(function (i) { i.onchange = function () { S.profiles[i.getAttribute('data-prof')] = i.checked; soft(); }; });
+    page.querySelectorAll('[data-theme-opt]').forEach(function (b) {
+      b.onclick = function () {
+        S.theme = b.getAttribute('data-theme-opt');
+        var m = S.theme === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : S.theme;
+        document.documentElement.setAttribute('data-theme', m);
+        try { localStorage.setItem('dc-theme-mode', S.theme); } catch (e) { /* sem storage */ }
+        soft();
+      };
+    });
+    page.querySelectorAll('form[data-add]').forEach(function (f) {
+      f.onsubmit = function (e) {
+        e.preventDefault();
+        var k = f.getAttribute('data-add');
+        if (k === 'rules') {
+          var p = f.path.value.trim();
+          if (!p) S.ruleErr = L('Informe a pasta.', 'Enter the folder.');
+          else if (/^c:\\windows/i.test(p)) S.ruleErr = L('Toca a exclusão C:\\Windows (sistema operacional). Regras próprias só ampliam as exclusões.', 'Touches the exclusion C:\\Windows (operating system). Own rules only widen the exclusions.');
+          else if (/^[a-z]:\\?$/i.test(p)) S.ruleErr = L('Ampla demais: raiz do volume.', 'Too broad: volume root.');
+          else { S.ruleErr = ''; S.rules.push({ label: f.label.value.trim(), path: p, tier: f.tier.value }); }
+          soft(); if (S.ruleErr) page.querySelector('form[data-add="rules"] [name="path"]').focus();
+          return;
+        }
+        var v = f.querySelector('input').value.trim();
+        if (v && S[k].indexOf(v) < 0) { S[k].push(v); soft(); }
+      };
+    });
+    page.querySelectorAll('[data-del]').forEach(function (b) {
+      b.onclick = function () { var p = b.getAttribute('data-del').split(':'); S[p[0]].splice(+p[1], 1); soft(); };
+    });
+    var chk = page.querySelector('#check');
+    if (chk) chk.onclick = function () { S.check = 'checking'; soft(); setTimeout(function () { S.check = 'idle'; if (S.tab === 'updates') soft(); }, 1400); };
+    page.querySelectorAll('[data-vf]').forEach(function (b) { b.onclick = function () { S.vfilter = b.getAttribute('data-vf'); S.open = {}; S.showAll = false; soft(); }; });
+    page.querySelectorAll('[data-series]').forEach(function (h) {
+      h.onclick = function () {
+        var g = h.parentElement, o = g.getAttribute('data-open') !== 'true';
+        S.open[h.getAttribute('data-series')] = o; g.setAttribute('data-open', String(o)); h.setAttribute('aria-expanded', String(o));
+      };
+    });
+    page.querySelectorAll('[data-unfold]').forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-unfold'); S.unfold[k] = !S.unfold[k]; soft(); }; });
+    var more = page.querySelector('#vh-more'); if (more) more.onclick = function () { S.showAll = !S.showAll; soft(); };
+    page.querySelectorAll('[data-notes]').forEach(function (b) { b.onclick = function () { openDrawer(b.getAttribute('data-notes')); }; });
+  }
+
+  function spec() {
+    return '<details class="proto-spec"><summary>' + L('Sobre esta proposta', 'About this proposal') + '</summary><ul>' +
+      '<li><b>Abas</b> (o mesmo <span class="mono">.tabs</span> do app, com destaque deslizante): Geral · Projetos · Regras e exclusões · Monitoramento · Atualizações. Cada aba cabe na tela sem rolar. ←/→, Home/End trocam a aba; a aba vai no <span class="mono">#hash</span>, então a versão na barra de status abre direto em Atualizações.</li>' +
+      '<li><b>Linhas de configuração</b> (rótulo + dica à esquerda, controle à direita) no lugar de cartões soltos de altura desigual. Interruptor para liga/desliga; tema vira controle segmentado.</li>' +
+      '<li><b>Contadores nas abas</b> só para o que você personalizou (regras, exclusões, pastas extras): dá para ver de fora se algo foi alterado.</li>' +
+      '<li><b>Perfis de projeto</b> em grade com os artefatos de cada um (dados do <span class="mono">catalog/windows.toml</span>). Pastas padrão aparecem como chips travados, acima das suas.</li>' +
+      '<li><b>Histórico de versões agrupado por série</b> (0.1.0, 0.2.0…): a série instalada abre; as outras recolhem com contagem e período. Com a estável publicada, as betas dela recolhem atrás de “N betas desta série”. Linha do tempo: marcador cheio = estável, verde = instalada.</li>' +
+      '<li>Cada linha traz <b>título e contagem por tipo</b> (novidades/correções/conhecidos) e é inteira clicável → a gaveta de notas que já existe. Versões sem notas no app (beta.1–5) viram <b>uma linha só</b>, sem botão morto.</li>' +
+      '<li>Filtro Todas/Estáveis/Beta só aparece quando existem os dois tipos. Mais de 3 séries: “Mostrar séries anteriores”.</li>' +
+      '<li>Use <b>Dados › 1 ano</b> na barra do protótipo para ver a lista com 27 versões.</li></ul></details>';
+  }
+
+  /* ---------- Barra do protótipo ---------- */
+  var bar = document.createElement('div'); bar.className = 'proto-bar';
+  bar.innerHTML = '<span class="t">Configurações · abas</span><span class="sep"></span><button type="button" data-pl="pt">PT</button><button type="button" data-pl="en">EN</button><span class="sep"></span>' +
+    '<span class="lbl small muted" style="padding:0 4px">Dados</span><button type="button" data-pd="today" title="Tags reais: v0.1.0-beta.1..8">Hoje</button><button type="button" data-pd="year" title="Simulado: 27 versões">1 ano</button>';
+  document.body.appendChild(bar);
+  function markBar() {
+    bar.querySelectorAll('[data-pl]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-pl') === lang)); });
+    bar.querySelectorAll('[data-pd]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-pd') === S.data)); });
+  }
+  bar.onclick = function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    if (b.hasAttribute('data-pl')) { lang = b.getAttribute('data-pl'); document.documentElement.lang = lang === 'pt' ? 'pt-BR' : 'en'; try { localStorage.setItem('dc-rn-lang', lang); } catch (x) { /* sem storage */ } }
+    if (b.hasAttribute('data-pd')) { S.data = b.getAttribute('data-pd'); S.open = {}; S.unfold = {}; S.showAll = false; S.vfilter = 'all'; S.tab = 'updates'; }
+    render(); markBar();
+  };
+
+  document.getElementById('sb-ver').onclick = function () {
+    selectTab('updates');
+    var c = document.getElementById('card-vh'); if (c) { c.classList.add('hl-target'); setTimeout(function () { c.classList.remove('hl-target'); }, 1800); }
+  };
+  document.getElementById('nav').onclick = function (e) { if (e.target.closest('a')) e.preventDefault(); };
+  window.addEventListener('resize', function () { placeIndicator(true); });
+  window.addEventListener('hashchange', function () { var id = location.hash.slice(1); if (TABS.some(function (x) { return x.id === id; })) selectTab(id); });
+
+  var h = (location.hash || '').slice(1);
+  if (TABS.some(function (x) { return x.id === h; })) S.tab = h;
+  try { var tm = localStorage.getItem('dc-theme-mode'); if (tm) S.theme = tm; } catch (e) { /* sem storage */ }
+  render(); markBar();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { placeIndicator(true); });
+})();
+</script>
+</body>
+</html>
