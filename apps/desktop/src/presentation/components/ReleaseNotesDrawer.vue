@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useReleaseNotesStore, type NoteFilter } from '../../application/stores/releaseNotes'
 import { useRouter } from 'vue-router'
-import { NOTE_KINDS, type NoteKind, type NoteRoute, type ReleaseNoteItem } from '../../domain/releaseNotes'
+import { NOTE_KINDS, type NoteKind, type ReleaseNoteItem } from '../../domain/releaseNotes'
 import { useI18n } from '../i18n'
 
 // Gaveta lateral (o mesmo componente visual do plan.json): versões em abas,
@@ -12,9 +12,9 @@ const router = useRouter()
 const { t, txt, day } = useI18n()
 
 /** Leva à tela onde a novidade mora e fecha a gaveta. */
-function go(route: NoteRoute) {
+function go(item: ReleaseNoteItem) {
   notes.close()
-  return router.push({ name: route })
+  return router.push(item.tab ? { name: item.route!, params: { tab: item.tab } } : { name: item.route! })
 }
 
 const shown = computed(() => notes.shown)
@@ -146,7 +146,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
                     </div>
                     <img v-if="item.media" class="rn-media" :src="item.media.src" :alt="txt(item.media.alt)" loading="lazy" data-test="rn-media" />
                     <div v-if="item.route">
-                      <button type="button" class="btn" :data-test="`rn-go-${item.id}`" @click="go(item.route)">
+                      <button type="button" class="btn" :data-test="`rn-go-${item.id}`" @click="go(item)">
                         {{ t('releaseNotes.go', { place: t(`nav.${item.route}`) }) }}
                       </button>
                     </div>

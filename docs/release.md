@@ -33,7 +33,9 @@ the tag:
    `version` (exactly the tag without `v`), `date` (`YYYY-MM-DD`), `headline`, `summary` and `items`.
    Every text is `{pt, en}` (`TextDto`: a missing language does not compile). Item `kind`:
    `new` | `fixed` (optionally `fix` with target, detail, before and after) | `known`. `route` only for
-   always-reachable screens (`survey`, `history`, `settings`). Write for the user, not the commit log.
+   always-reachable screens (`survey`, `history`, `settings`); with `settings`, `tab` is required
+   (`geral`, `projetos`, `regras`, `monitoramento`, `atualizacoes`) so "Open" lands on the right tab
+   (`catalog.test.ts` enforces it). Write for the user, not the commit log.
    A stable release that promotes a beta series still needs its own entry.
 2. GIFs (optional, newest version only): run the demo build and record the `rn-*` scenarios
    (add new ones in `scripts/record-readme-media.mjs` for new features):

@@ -4,6 +4,7 @@ import { existsSync, readdirSync, statSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { compareVersions, isVersion, NOTE_KINDS } from '../domain/releaseNotes'
+import { SETTINGS_TABS } from '../domain/settingsTabs'
 import { RELEASE_NOTES } from './catalog'
 
 describe('catálogo de notas de versão', () => {
@@ -37,6 +38,9 @@ describe('catálogo de notas de versão', () => {
         expect(NOTE_KINDS).toContain(item.kind)
         // Antes/agora só faz sentido em correção.
         if (item.fix) expect(item.kind).toBe('fixed')
+        // "Abrir Configurações" leva à aba onde a novidade mora; aba só existe nas Configurações.
+        if (item.route === 'settings') expect(SETTINGS_TABS).toContain(item.tab)
+        else expect(item.tab).toBeUndefined()
       }
     }
   })

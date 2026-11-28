@@ -11,6 +11,7 @@ import { historyPlugin, memoryHistoryStorage, type HistoryStorage } from '../app
 import { settingsPlugin, type Settings } from '../application/settings'
 import { useClassificationStore } from '../application/stores/classification'
 import { usePlanStore } from '../application/stores/plan'
+import { useReleaseNotesStore } from '../application/stores/releaseNotes'
 import { useSettingsStore } from '../application/stores/settings'
 import { ThemeController } from '../application/theme'
 import { updaterPlugin, type UpdaterPort } from '../application/updater'
@@ -113,7 +114,8 @@ describe('shell', () => {
     const { wrapper, router } = await mountApp('/', fakeGateway({ systemInfo }))
     expect(wrapper.get('[data-test="env-catalog"]').text()).toContain('macos')
     await wrapper.get('[data-test="app-version"]').trigger('click')
-    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/configuracoes'))
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/configuracoes/atualizacoes'))
+    expect(wrapper.get('[data-test="nav-settings"]').attributes('aria-current')).toBe('page')
   })
 
   it('libera as abas conforme cada etapa é concluída', async () => {
@@ -420,7 +422,7 @@ describe('Monitoramento', () => {
 
   it('bandeja e "Varrer agora": liga com os textos traduzidos e varre só lendo', async () => {
     const background = fakeBackground()
-    const { wrapper, gateway, router, saved } = await mountApp('/configuracoes', fakeGateway(), { background })
+    const { wrapper, gateway, router, saved } = await mountApp('/configuracoes/monitoramento', fakeGateway(), { background })
     await flushPromises()
     expect(wrapper.get('[data-test="never-auto"]').text()).toContain('nunca')
     await wrapper.get('[data-test="bg-tray"] input').setValue(true)
@@ -1091,7 +1093,7 @@ describe('Configurações', () => {
       .fn()
       .mockResolvedValueOnce({ code: 'excluded', detail: 'C:\\Windows\\Installer', reason: { pt: 'cache do MSI', en: 'MSI cache' } })
       .mockResolvedValueOnce({ code: 'ok', detail: 'C:\\Users\\u\\Teams\\Cache', reason: null })
-    const { wrapper, gateway, router, saved } = await mountApp('/configuracoes', fakeGateway({ checkRule }))
+    const { wrapper, gateway, router, saved } = await mountApp('/configuracoes/regras', fakeGateway({ checkRule }))
     expect(wrapper.find('[data-test="no-user-rules"]').exists()).toBe(true)
     await wrapper.get('[data-test="rule-path"]').setValue('C:\\Windows')
     await wrapper.get('[data-test="user-rule-form"]').trigger('submit')
@@ -1100,60 +1102,124 @@ describe('Configurações', () => {
     expect(wrapper.get('[data-test="rule-error"]').text()).toContain('cache do MSI')
     expect(wrapper.findAll('[data-test="user-rule"]')).toHaveLength(0)
     await wrapper.get('[data-test="rule-label"]').setValue('Teams')
+    await wrapper.get('[data-test="rule-tier"]').setValue('C')
     await wrapper.get('[data-test="rule-path"]').setValue('C:\\Users\\u\\Teams\\Cache')
     await wrapper.get('[data-test="user-rule-form"]').trigger('submit')
     await flushPromises()
     expect(wrapper.find('[data-test="rule-error"]').exists()).toBe(false)
     expect(wrapper.get('[data-test="user-rule"]').text()).toContain('Teams')
-    expect(saved.at(-1)!.userRules).toEqual([{ label: 'Teams', path: 'C:\\Users\\u\\Teams\\Cache', tier: 'A' }])
-    await wrapper.get('[data-test="profile-node"] input').setValue(false)
-    expect(saved.at(-1)!.disabledProfiles).toEqual(['node'])
+    expect(saved.at(-1)!.userRules).toEqual([{ label: 'Teams', path: 'C:\\Users\\u\\Teams\\Cache', tier: 'C' }])
     expect((wrapper.get('[data-test="find-orphans"] input').element as HTMLInputElement).checked).toBe(false)
     await wrapper.get('[data-test="find-orphans"] input').setValue(true)
     expect(saved.at(-1)!.findOrphans).toBe(true)
+    await wrapper.get('[data-test="tab-projetos"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-test="profiles-active"]').text()).toBe('2 de 2 ativos')
+    await wrapper.get('[data-test="profile-node"] input').setValue(false)
+    expect(saved.at(-1)!.disabledProfiles).toEqual(['node'])
+    expect(wrapper.get('[data-test="profiles-active"]').text()).toBe('1 de 2 ativos')
     await router.push('/classificacao')
     await flushPromises()
     expect(gateway.classify).toHaveBeenCalledWith(
       expect.objectContaining({ disabledProfiles: ['node'], findOrphans: true, userRules: [expect.objectContaining({ label: 'Teams' })] }),
     )
-    await router.push('/configuracoes')
+    await router.push('/configuracoes/regras')
     await flushPromises()
     await wrapper.get('[data-test="user-rule"] button').trigger('click')
     expect(wrapper.find('[data-test="no-user-rules"]').exists()).toBe(true)
   })
 
   it('adiciona e remove pastas de projetos, que vão para a classificação', async () => {
-    const { wrapper, gateway, router } = await mountApp('/configuracoes')
+    const { wrapper, gateway, router } = await mountApp('/configuracoes/projetos')
     expect(wrapper.find('[data-test="no-project-roots"]').exists()).toBe(true)
     await wrapper.get('[data-test="new-project-root"]').setValue('D:\\dev')
     await wrapper.get('[data-test="project-roots-form"]').trigger('submit')
     expect(wrapper.findAll('[data-test="project-root"]')).toHaveLength(1)
     expect((wrapper.get('[data-test="new-project-root"]').element as HTMLInputElement).value).toBe('')
+    // Repetida não entra e o campo fica para corrigir.
+    await wrapper.get('[data-test="new-project-root"]').setValue('D:\\dev')
+    await wrapper.get('[data-test="project-roots-form"]').trigger('submit')
+    expect(wrapper.findAll('[data-test="project-root"]')).toHaveLength(1)
+    expect((wrapper.get('[data-test="new-project-root"]').element as HTMLInputElement).value).toBe('D:\\dev')
     await router.push('/classificacao')
     await flushPromises()
     expect(gateway.classify).toHaveBeenCalledWith(expect.objectContaining({ projectRoots: ['D:\\dev'] }))
-    await router.push('/configuracoes')
+    await router.push('/configuracoes/projetos')
     await flushPromises()
+    expect(wrapper.get('[data-test="tab-projetos"] .count').text()).toBe('1')
     await wrapper.get('[data-test="project-root"] button').trigger('click')
     expect(wrapper.find('[data-test="no-project-roots"]').exists()).toBe(true)
   })
 
   it('adiciona e remove pastas extras, que vão para a classificação', async () => {
-    const { wrapper, gateway, router } = await mountApp('/configuracoes')
+    const { wrapper, gateway, router } = await mountApp('/configuracoes/regras')
     expect(wrapper.find('[data-test="no-exclusions"]').exists()).toBe(true)
     await wrapper.get('[data-test="new-exclusion"]').setValue('C:\\Projetos')
-    await wrapper.get('form').trigger('submit')
+    await wrapper.get('[data-test="exclusions-form"]').trigger('submit')
     await wrapper.get('[data-test="new-exclusion"]').setValue('c:\\projetos')
-    await wrapper.get('form').trigger('submit')
+    await wrapper.get('[data-test="exclusions-form"]').trigger('submit')
     expect(wrapper.findAll('[data-test="exclusion"]')).toHaveLength(1)
     expect((wrapper.get('[data-test="new-exclusion"]').element as HTMLInputElement).value).toBe('c:\\projetos')
     await router.push('/classificacao')
     await flushPromises()
     expect(gateway.classify).toHaveBeenCalledWith(expect.objectContaining({ extraExclusions: ['C:\\Projetos'] }))
-    await router.push('/configuracoes')
+    await router.push('/configuracoes/regras')
     await flushPromises()
     await wrapper.get('[data-test="exclusion"] button').trigger('click')
     expect(wrapper.find('[data-test="no-exclusions"]').exists()).toBe(true)
+  })
+
+  it('abas: Geral por padrão, rota por aba, contador do que foi personalizado e teclado', async () => {
+    const { wrapper, router } = await mountApp('/configuracoes', fakeGateway(), {
+      saved: { extraExclusions: ['D:\\x'], userRules: [{ label: '', path: 'D:\\y', tier: 'A' }] },
+    })
+    const tab = (id: string) => wrapper.get(`[data-test="tab-${id}"]`)
+    const selected = () => wrapper.get('[role="tab"][aria-selected="true"]').attributes('data-test')
+    expect(selected()).toBe('tab-geral')
+    expect(tab('geral').attributes('tabindex')).toBe('0')
+    expect(tab('regras').attributes('tabindex')).toBe('-1')
+    expect(tab('regras').get('.count').text()).toBe('2')
+    expect(tab('projetos').find('.count').exists()).toBe(false)
+    expect(wrapper.get('[role="tabpanel"]').attributes('aria-labelledby')).toBe('tab-geral')
+    expect(wrapper.find('[data-test="language"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="update-settings"]').exists()).toBe(false)
+    expect(wrapper.get('[data-test="nav-settings"]').attributes('aria-current')).toBe('page')
+
+    await tab('regras').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/configuracoes/regras')
+    expect(wrapper.find('[data-test="language"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="user-rules-settings"]').exists()).toBe(true)
+
+    const press = async (key: string) => {
+      await wrapper.get('[role="tab"][aria-selected="true"]').trigger('keydown', { key })
+      await flushPromises()
+    }
+    await press('ArrowRight')
+    expect(selected()).toBe('tab-monitoramento')
+    await press('ArrowLeft')
+    expect(selected()).toBe('tab-regras')
+    await press('End')
+    expect(selected()).toBe('tab-atualizacoes')
+    await press('ArrowRight')
+    expect(selected()).toBe('tab-geral')
+    await press('ArrowLeft')
+    expect(selected()).toBe('tab-atualizacoes')
+    await press('Home')
+    expect(selected()).toBe('tab-geral')
+    await press('Enter')
+    expect(selected()).toBe('tab-geral')
+
+    await router.push('/configuracoes/nao-existe')
+    await flushPromises()
+    expect(selected()).toBe('tab-geral')
+  })
+
+  it('cada alteração salva acende o aviso de salvo', async () => {
+    const { wrapper } = await mountApp('/configuracoes')
+    expect(wrapper.get('[data-test="saved"]').classes()).not.toContain('flash')
+    await wrapper.get('[data-test="default-depth"]').setValue('1')
+    expect(wrapper.get('[data-test="saved"]').classes()).toContain('flash')
   })
 
   it('usa a profundidade padrão salva na varredura', async () => {
@@ -1293,7 +1359,7 @@ describe('Atualizações', () => {
     expect(updater.check).toHaveBeenCalledWith(false)
     expect(wrapper.get('[data-test="app-version"]').text()).toBe('v0.1.0')
     expect(wrapper.find('[data-test="update-notice"]').exists()).toBe(false)
-    await router.push('/configuracoes')
+    await router.push('/configuracoes/atualizacoes')
     await flushPromises()
     expect(wrapper.get('[data-test="update-settings"]').text()).toContain('Versão instalada: 0.1.0')
     expect(wrapper.get('[data-test="update-status"]').text()).toBe('Você está na versão mais recente.')
@@ -1313,7 +1379,7 @@ describe('Atualizações', () => {
 
   it('com atualização automática desligada: verificar agora no canal beta e baixar manualmente', async () => {
     const updater = fakeUpdater({ check: vi.fn(async () => updateInfo) })
-    const { wrapper, saved } = await mountApp('/configuracoes', fakeGateway(), { updater, saved: { autoUpdate: false } })
+    const { wrapper, saved } = await mountApp('/configuracoes/atualizacoes', fakeGateway(), { updater, saved: { autoUpdate: false } })
     expect(updater.check).not.toHaveBeenCalled()
     expect(wrapper.find('[data-test="update-status"]').exists()).toBe(false)
     await wrapper.get('[data-test="beta-updates"]').setValue(true)
@@ -1354,7 +1420,7 @@ describe('Atualizações', () => {
     await flushPromises()
 
     const failing = fakeUpdater({ check: vi.fn(async () => Promise.reject({ code: 'update_feed', params: { detail: 'offline' } })) })
-    const ctx = await mountApp('/configuracoes', fakeGateway(), { updater: failing })
+    const ctx = await mountApp('/configuracoes/atualizacoes', fakeGateway(), { updater: failing })
     expect(ctx.wrapper.get('[data-test="update-status"]').text()).toBe(
       'Falha na atualização: não foi possível ler as releases: offline',
     )
@@ -1366,7 +1432,7 @@ describe('Atualizações', () => {
       appVersion: vi.fn(async () => Promise.reject(new Error('sem IPC'))),
       check: vi.fn(async () => updateInfo),
     })
-    const { wrapper } = await mountApp('/configuracoes', fakeGateway(), { updater, saved: { language: 'en' } })
+    const { wrapper } = await mountApp('/configuracoes/atualizacoes', fakeGateway(), { updater, saved: { language: 'en' } })
     expect(wrapper.get('[data-test="app-version"]').text()).toBe('—')
     expect(wrapper.get('[data-test="update-settings"]').text()).toContain('Installed version: —')
     expect(wrapper.get('[data-test="update-notice"]').text()).toContain('Version 0.2.0 ready to install')
@@ -1460,6 +1526,67 @@ describe('Notas de versão', () => {
     expect(media.attributes('alt')).toContain('barra de status')
   })
 
+  it('histórico com várias séries: estável recolhe as betas, filtro por tipo e séries anteriores', async () => {
+    const { wrapper, pinia } = await mountApp('/configuracoes/atualizacoes', fakeGateway(), {
+      updater: fakeUpdater({ appVersion: vi.fn(async () => '0.4.0') }),
+    })
+    const text = (s: string) => ({ pt: s, en: s })
+    const mk = (version: string, date: string, kinds: ('new' | 'fixed' | 'known')[]) => ({
+      version,
+      date,
+      headline: text(`H ${version}`),
+      summary: text('s'),
+      items: kinds.map((kind, i) => ({ id: `${version}-${i}`, kind, area: text('a'), title: text('t'), body: text('b') })),
+    })
+    useReleaseNotesStore(pinia).catalog = [
+      mk('0.4.0', '2027-03-01', ['new']),
+      mk('0.4.0-beta.1', '2027-02-20', ['fixed', 'known']),
+      mk('0.3.0', '2027-02-01', ['new', 'new']),
+      mk('0.2.0-beta.2', '2027-01-10', ['known']),
+      mk('0.2.0-beta.1', '2027-01-05', ['new']),
+      mk('0.1.0', '2026-12-01', ['new']),
+    ]
+    await flushPromises()
+    const vh = () => wrapper.get('[data-test="rn-versions"]')
+    expect(vh().get('[data-test="series-0.4.0"]').attributes('data-open')).toBe('true')
+    expect(vh().get('[data-test="series-0.4.0"] .grp-head').text()).toContain('estável')
+    expect(vh().get('[data-test="series-0.3.0"]').attributes('data-open')).toBe('false')
+    expect(vh().get('[data-test="series-0.3.0"] .grp-head').text()).toContain('1 versão')
+    expect(vh().get('[data-test="rn-see-0.4.0"]').text()).toContain('1 novidade')
+    // A beta da série com estável fica recolhida.
+    expect(vh().find('[data-test="rn-see-0.4.0-beta.1"]').exists()).toBe(false)
+    expect(vh().get('[data-test="unfold-0.4.0"]').text()).toBe('1 beta desta série')
+    await vh().get('[data-test="unfold-0.4.0"]').trigger('click')
+    expect(vh().get('[data-test="rn-see-0.4.0-beta.1"]').text()).toContain('1 correção')
+    expect(vh().get('[data-test="rn-see-0.4.0-beta.1"]').text()).toContain('1 conhecido')
+    expect(vh().get('[data-test="unfold-0.4.0"]').text()).toBe('Recolher betas')
+    await vh().get('[data-test="unfold-0.4.0"]').trigger('click')
+    expect(vh().find('[data-test="rn-see-0.4.0-beta.1"]').exists()).toBe(false)
+    // Só as 3 séries mais novas; a mais antiga (e a linha de anteriores) atrás do botão.
+    expect(vh().find('[data-test="series-0.1.0"]').exists()).toBe(false)
+    expect(vh().find('[data-test="vh-before"]').exists()).toBe(false)
+    expect(vh().get('[data-test="vh-more"]').text()).toContain('Mostrar séries anteriores')
+    await vh().get('[data-test="vh-more"]').trigger('click')
+    expect(vh().find('[data-test="series-0.1.0"]').exists()).toBe(true)
+    expect(vh().get('[data-test="vh-before"]').text()).toContain('v0.1.0')
+    expect(vh().get('[data-test="vh-more"]').text()).toBe('Mostrar só as recentes')
+    // Filtro: estáveis e betas, com contagem.
+    expect(vh().get('[data-test="vh-filter"]').text()).toContain('Todas 6')
+    expect(vh().get('[data-test="vh-filter"]').text()).toContain('Estáveis 3')
+    expect(vh().get('[data-test="vh-filter"]').text()).toContain('Beta 3')
+    await vh().get('[data-test="vh-filter-stable"]').setValue(true)
+    expect(vh().find('[data-test="series-0.2.0"]').exists()).toBe(false)
+    expect(vh().find('[data-test="unfold-0.4.0"]').exists()).toBe(false)
+    expect(vh().find('[data-test="vh-more"]').exists()).toBe(false)
+    await vh().get('[data-test="vh-filter-beta"]').setValue(true)
+    expect(vh().find('[data-test="series-0.3.0"]').exists()).toBe(false)
+    expect(vh().get('[data-test="series-0.2.0"]').attributes('data-open')).toBe('false')
+    // Beta da série com estável, sem a estável na lista: aparece direto.
+    expect(vh().find('[data-test="rn-see-0.4.0-beta.1"]').exists()).toBe(true)
+    await vh().get('[data-test="vh-filter-all"]').setValue(true)
+    expect(vh().find('[data-test="series-0.3.0"]').exists()).toBe(true)
+  })
+
   it('“Correções” no aviso abre filtrado; “Abrir” leva à tela e fecha a gaveta', async () => {
     const { wrapper, router } = await mountApp('/', fakeGateway(), updated())
     await wrapper.get('[data-test="rn-open-fixes"]').trigger('click')
@@ -1468,21 +1595,42 @@ describe('Notas de versão', () => {
     await wrapper.get('[data-test="rn-expand"]').trigger('click')
     await wrapper.get('[data-test="rn-go-b7-rules"]').trigger('click')
     // Configurações é carregada sob demanda: espera o import dinâmico.
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('settings'))
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/configuracoes/regras'))
     expect(wrapper.find('[data-test="rn-drawer"]').exists()).toBe(false)
   })
 
   it('Configurações: liga/desliga e histórico de versões abre só a escolhida', async () => {
-    const { wrapper, saved } = await mountApp('/configuracoes', fakeGateway(), {
+    const { wrapper, saved } = await mountApp('/configuracoes/atualizacoes', fakeGateway(), {
       updater: fakeUpdater({ appVersion: vi.fn(async () => '0.1.0-beta.7') }),
       saved: { seenVersion: '0.1.0-beta.7' },
     })
     expect(wrapper.find('[data-test="rn-notice"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="rn-chip"]').exists()).toBe(false)
     const versions = wrapper.get('[data-test="rn-versions"]')
-    expect(versions.text()).toContain('v0.1.0-beta.7')
-    expect(versions.text()).toContain('instalada')
-    expect(versions.text()).toContain('26 de nov. de 2026 · Barra de status e fluxo passo a passo')
+    expect(versions.text()).toContain('3 versões')
+    // Série da instalada aberta; só betas: sem filtro e sem "séries anteriores".
+    const series = versions.get('[data-test="series-0.1.0"]')
+    expect(series.attributes('data-open')).toBe('true')
+    expect(series.get('.grp-head').text()).toContain('em beta')
+    expect(series.get('.grp-head').text()).toContain('instalada')
+    expect(series.get('.grp-head').text()).toContain('3 versões · 26 de nov. – 27 de nov.')
+    expect(versions.find('[data-test="vh-filter"]').exists()).toBe(false)
+    expect(versions.find('[data-test="vh-more"]').exists()).toBe(false)
+    const b7 = versions.get('[data-test="rn-see-0.1.0-beta.7"]')
+    expect(b7.text()).toContain('v0.1.0-beta.7')
+    expect(b7.text()).toContain('instalada')
+    expect(b7.text()).toContain('Lixeira, mapa do volume e duplicados')
+    expect(b7.text()).toContain('27 de nov. de 2026')
+    expect(b7.text()).toContain('8 novidades')
+    expect(b7.text()).toContain('2 correções')
+    expect(b7.text()).toContain('3 conhecidos')
+    expect(versions.get('[data-test="rn-see-0.1.0-beta.6"]').text()).not.toContain('correç')
+    expect(versions.get('[data-test="rn-see-0.1.0-beta.6"]').text()).not.toContain('instalada')
+    // Versões anteriores ao catálogo: uma linha só, sem botão.
+    expect(versions.get('[data-test="vh-before"]').text()).toBe('Versões anteriores à v0.1.0-beta.6: sem notas no app.')
+    await series.get('.grp-head').trigger('click')
+    expect(series.attributes('data-open')).toBe('false')
+    await series.get('.grp-head').trigger('click')
     await wrapper.get('[data-test="release-notes"]').setValue(false)
     expect(saved.at(-1)).toMatchObject({ releaseNotes: false })
     await wrapper.get('[data-test="rn-see-0.1.0-beta.6"]').trigger('click')

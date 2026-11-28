@@ -102,7 +102,7 @@ const nextScan = computed(() => nextScanAt(settingsStore.schedule, historyStore.
         <span class="dot" aria-hidden="true" />{{ t('releaseNotes.chip', { version: `v${releaseNotes.pending[0]!.version}` }) }}
       </button>
       <UpdateNotice />
-      <RouterLink class="sb-item sb-link" to="/configuracoes" :title="t('bar.version')">
+      <RouterLink class="sb-item sb-link" to="/configuracoes/atualizacoes" :title="t('bar.version')">
         <span class="mono" data-test="app-version">{{ update.version ? `v${update.version}` : '—' }}</span>
       </RouterLink>
     </span>

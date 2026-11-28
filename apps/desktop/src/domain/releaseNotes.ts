@@ -1,5 +1,6 @@
 // Notas de versão: o que mostrar depois de uma atualização. Puro, sem I/O.
 import type { TextDto } from './models'
+import type { SettingsTab } from './settingsTabs'
 
 export type NoteKind = 'new' | 'fixed' | 'known'
 export const NOTE_KINDS: readonly NoteKind[] = ['new', 'fixed', 'known']
@@ -30,6 +31,8 @@ export interface ReleaseNoteItem {
   title: TextDto
   body: TextDto
   route?: NoteRoute
+  /** Aba das Configurações onde a novidade mora (só com `route: 'settings'`). */
+  tab?: SettingsTab
   media?: NoteMedia
   fix?: NoteFix
 }
@@ -58,6 +61,11 @@ function parse(version: string): Parsed | null {
 }
 
 export const isVersion = (version: string): boolean => parse(version) !== null
+
+/** Núcleo X.Y.Z (a série da versão), sem prerelease; `null` se não é versão. */
+export function versionCore(version: string): string | null {
+  return parse(version)?.core.join('.') ?? null
+}
 
 function compareIdentifier(a: string, b: string): number {
   const na = /^\d+$/.test(a)

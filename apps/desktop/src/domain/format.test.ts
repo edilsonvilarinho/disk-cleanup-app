@@ -45,4 +45,9 @@ describe('formatDay', () => {
     expect(formatDay('2026-01-01', 'en-US')).toBe('Jan 1, 2026')
     expect(formatDay('2026-1-1', 'pt-BR')).toBe('2026-1-1')
   })
+
+  it('sem ano, para períodos curtos', () => {
+    expect(formatDay('2026-11-27', 'pt-BR', false)).toBe('27 de nov.')
+    expect(formatDay('2026-01-01', 'en-US', false)).toBe('Jan 1')
+  })
 })
