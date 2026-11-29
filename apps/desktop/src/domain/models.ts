@@ -131,6 +131,13 @@ export interface CandidateDto {
 
 export type CandidateOrigin = 'rule' | 'project' | 'file' | 'duplicate' | 'orphan' | 'trash'
 
+/** Ponto de restauração do Windows (UAC sob demanda). */
+export interface RestorePointDto {
+  status: 'created' | 'cancelled' | 'failed' | 'unsupported'
+  /** Código de saída ou erro do sistema, quando `failed`. */
+  detail: string | null
+}
+
 /** Espaço que o app não limpa: só informa. */
 export interface SpaceItemDto {
   kind: 'hibernation' | 'pagefile' | 'swapfile' | 'wsl_disk' | 'docker_disk' | 'restore_points'

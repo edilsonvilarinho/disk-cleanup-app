@@ -18,7 +18,7 @@ import { updaterPlugin, type UpdaterPort } from '../application/updater'
 import { fakeBackground } from '../test/fakeBackground'
 import { fakeGateway } from '../test/fakeGateway'
 import { fakeUpdater, updateInfo } from '../test/fakeUpdater'
-import { approval, candidate, classification, report, runA, runCTrash, stepsA, survey } from '../test/fixtures'
+import { approval, candidate, classification, report, runA, runCTrash, stepsA, survey, systemInfo } from '../test/fixtures'
 import { GIB } from '../domain/format'
 import { toSnapshot, type ScanSnapshot } from '../domain/history'
 import App from './App.vue'
@@ -794,6 +794,19 @@ describe('Aprovação no Plano', () => {
     expect(wrapper.get('[data-test="sim-error"]').text()).toContain('sem plano')
   })
 
+  it('no Windows, a proteção vem ligada com tier C e pode ser desligada', async () => {
+    const { wrapper, pinia } = await planScreen()
+    const toggle = wrapper.get('[data-test="restore-point-toggle"]')
+    expect((toggle.element as HTMLInputElement).checked).toBe(true)
+    await toggle.setValue(false)
+    expect(usePlanStore(pinia).restorePoint).toBe(false)
+  })
+
+  it('fora do Windows não oferece ponto de restauração', async () => {
+    const { wrapper } = await planScreen(fakeGateway({ systemInfo: vi.fn(async () => ({ ...systemInfo, os: 'linux' as const })) }))
+    expect(wrapper.find('[data-test="protection"]').exists()).toBe(false)
+  })
+
   it('só aprova com ciência e leva para a Execução', async () => {
     const { wrapper, gateway, router } = await planScreen()
     const approve = wrapper.get('[data-test="approve"]')
@@ -894,6 +907,62 @@ describe('Execução', () => {
     await flushPromises()
     return ctx
   }
+
+  async function protectedScreen(gateway = fakeGateway()) {
+    const ctx = await mountApp('/', gateway)
+    const plan = usePlanStore(ctx.pinia)
+    plan.approval = approval
+    plan.restorePoint = true
+    await ctx.router.push('/execucao')
+    await flushPromises()
+    return ctx
+  }
+
+  it('com proteção pedida, cria o ponto de restauração antes do primeiro tier', async () => {
+    const { wrapper, gateway } = await protectedScreen()
+    expect(wrapper.get('[data-test="restore-point"]').text()).toContain('vai pedir administrador')
+    await wrapper.get('[data-test="execute"]').trigger('click')
+    await wrapper.get('[data-test="confirm-execute"]').trigger('click')
+    await flushPromises()
+    expect(gateway.createRestorePoint).toHaveBeenCalledTimes(1)
+    expect(gateway.executeTier).toHaveBeenCalledWith('A', expect.any(Function))
+    expect(wrapper.get('[data-test="restore-point"]').text()).toContain('Ponto de restauração criado')
+    // Só antes do primeiro tier.
+    await wrapper.get('[data-test="execute"]').trigger('click')
+    await wrapper.get('[data-test="confirm-execute"]').trigger('click')
+    await flushPromises()
+    expect(gateway.createRestorePoint).toHaveBeenCalledTimes(1)
+  })
+
+  it('UAC recusado ou falha: nada executa; tentar de novo ou seguir sem ponto', async () => {
+    const createRestorePoint = vi
+      .fn()
+      .mockResolvedValueOnce({ status: 'cancelled', detail: null })
+      .mockResolvedValueOnce({ status: 'failed', detail: '1' })
+      .mockRejectedValueOnce(new Error('sem resposta'))
+    const { wrapper, gateway } = await protectedScreen(fakeGateway({ createRestorePoint }))
+    const attempt = async () => {
+      await wrapper.get('[data-test="execute"]').trigger('click')
+      await wrapper.get('[data-test="confirm-execute"]').trigger('click')
+      await flushPromises()
+    }
+    await attempt()
+    expect(gateway.executeTier).not.toHaveBeenCalled()
+    expect(wrapper.get('[data-test="restore-point"]').text()).toContain('recusado')
+    await wrapper.get('[data-test="restore-retry"]').trigger('click')
+    await attempt()
+    expect(wrapper.get('[data-test="restore-point"]').text()).toContain('(1)')
+    await wrapper.get('[data-test="restore-retry"]').trigger('click')
+    await attempt()
+    expect(wrapper.get('[data-test="execute-error"]').text()).toContain('sem resposta')
+    expect(gateway.executeTier).not.toHaveBeenCalled()
+
+    await wrapper.get('[data-test="restore-skip"]').trigger('click')
+    expect(wrapper.get('[data-test="restore-point"]').text()).toContain('Sem ponto de restauração')
+    await attempt()
+    expect(gateway.executeTier).toHaveBeenCalledWith('A', expect.any(Function))
+    expect(createRestorePoint).toHaveBeenCalledTimes(3)
+  })
 
   it('sem aprovação, manda aprovar o plano', async () => {
     const { wrapper } = await mountApp('/execucao')

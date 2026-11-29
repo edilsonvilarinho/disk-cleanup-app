@@ -101,6 +101,14 @@ impl From<&disk_cleanup_application::SimulatedStep> for SimulationDto {
     }
 }
 
+/// Resultado do ponto de restauração: `created` | `cancelled` (UAC recusado) |
+/// `failed` (`detail`: código de saída ou erro do sistema) | `unsupported`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RestorePointDto {
+    pub status: &'static str,
+    pub detail: Option<String>,
+}
+
 /// Espaço que o app não limpa (só informa): `kind` é código estável
 /// (`hibernation`, `pagefile`, `swapfile`, `wsl_disk`, `docker_disk`, `restore_points`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

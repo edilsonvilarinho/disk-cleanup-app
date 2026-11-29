@@ -23,9 +23,9 @@ use disk_cleanup_infrastructure::{
 };
 
 use crate::dto::{
-    ApprovalDto, ClassificationDto, DuplicatesDto, PlanDto, ReportDto, RestoreDto, RuleCheckDto,
-    SimulationDto, SpaceItemDto, StepDto, SurveyDto, SurveyRequestDto, SystemInfoDto, TierRunDto,
-    UserCustomizationDto, VolumeDto,
+    ApprovalDto, ClassificationDto, DuplicatesDto, PlanDto, ReportDto, RestoreDto, RestorePointDto,
+    RuleCheckDto, SimulationDto, SpaceItemDto, StepDto, SurveyDto, SurveyRequestDto, SystemInfoDto,
+    TierRunDto, UserCustomizationDto, VolumeDto,
 };
 use crate::error::ErrorDto;
 use crate::export;
@@ -320,6 +320,77 @@ async fn restore_from_trash(app: AppHandle, ids: Vec<String>) -> Result<Vec<Rest
     .map_err(join_error)?
 }
 
+/// Única coisa que o app roda elevado: criar um ponto de restauração. UAC sob
+/// demanda, sem processo auxiliar e sem nenhum argumento vindo da interface.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn run_elevated_restore_point() -> service::ElevatedOutcome {
+    use std::os::windows::ffi::OsStrExt;
+
+    use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_CANCELLED};
+    use windows_sys::Win32::System::Threading::{
+        GetExitCodeProcess, WaitForSingleObject, INFINITE,
+    };
+    use windows_sys::Win32::UI::Shell::{
+        ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE;
+
+    let wide = |s: &str| -> Vec<u16> {
+        std::ffi::OsStr::new(s)
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect()
+    };
+    let (verb, file, params) = (
+        wide("runas"),
+        wide("powershell.exe"),
+        wide(service::RESTORE_POINT_ARGS),
+    );
+    // SAFETY: estrutura C de dados simples; zero é um valor válido para todos os campos.
+    let mut info: SHELLEXECUTEINFOW = unsafe { std::mem::zeroed() };
+    info.cbSize = u32::try_from(std::mem::size_of::<SHELLEXECUTEINFOW>()).unwrap_or(u32::MAX);
+    info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
+    info.lpVerb = verb.as_ptr();
+    info.lpFile = file.as_ptr();
+    info.lpParameters = params.as_ptr();
+    info.nShow = SW_HIDE;
+    // SAFETY: `info` e as strings (terminadas em NUL) vivem até o fim da chamada.
+    if unsafe { ShellExecuteExW(&mut info) } == 0 {
+        // SAFETY: último erro da thread atual, sem pré-condições.
+        let error = unsafe { GetLastError() };
+        return if error == ERROR_CANCELLED {
+            service::ElevatedOutcome::Cancelled
+        } else {
+            service::ElevatedOutcome::Failed(format!("{error}"))
+        };
+    }
+    let mut code: u32 = 1;
+    // SAFETY: `hProcess` veio do ShellExecuteExW com SEE_MASK_NOCLOSEPROCESS e é
+    // fechado uma única vez aqui; `code` é um u32 válido.
+    unsafe {
+        WaitForSingleObject(info.hProcess, INFINITE);
+        GetExitCodeProcess(info.hProcess, &mut code);
+        CloseHandle(info.hProcess);
+    }
+    service::ElevatedOutcome::Exited(code)
+}
+
+#[cfg(not(windows))]
+fn run_elevated_restore_point() -> service::ElevatedOutcome {
+    service::ElevatedOutcome::Unsupported
+}
+
+/// Cria um ponto de restauração do Windows (UAC). Fora do Windows: `unsupported`.
+#[tauri::command]
+async fn create_restore_point() -> Result<RestorePointDto, ErrorDto> {
+    tauri::async_runtime::spawn_blocking(|| {
+        service::restore_point_result(run_elevated_restore_point())
+    })
+    .await
+    .map_err(join_error)
+}
+
 #[tauri::command]
 fn system_space() -> Vec<SpaceItemDto> {
     let env = SnapshotEnvironment::from_process();
@@ -566,6 +637,7 @@ pub fn run(context: tauri::Context<tauri::Wry>) {
             restore_from_trash,
             simulate_plan,
             system_space,
+            create_restore_point,
             report,
             print_page,
             save_png,

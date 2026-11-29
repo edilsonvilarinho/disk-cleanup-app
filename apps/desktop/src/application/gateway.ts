@@ -13,6 +13,7 @@ import type {
   ScanProgressDto,
   SimulationDto,
   SpaceItemDto,
+  RestorePointDto,
   StepDto,
   SurveyDto,
   SystemInfoDto,
@@ -63,6 +64,8 @@ export interface DiskCleanupGateway {
   previewTier(tier: Tier): Promise<StepDto[]>
   executeTier(tier: Tier, onEvent: (event: ExecutionEventDto) => void): Promise<TierRunDto>
   report(): Promise<ReportDto>
+  /** Cria um ponto de restauração do Windows (pede administrador). */
+  createRestorePoint(): Promise<RestorePointDto>
   /** Arquivos do sistema e discos virtuais que o app não limpa (só tamanhos). */
   systemSpace(): Promise<SpaceItemDto[]>
   /** Devolve ao lugar o que esta limpeza mandou para a Lixeira (por `id` do item). */

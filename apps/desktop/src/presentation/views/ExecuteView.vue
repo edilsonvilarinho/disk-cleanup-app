@@ -2,11 +2,13 @@
 import { computed, onMounted, ref } from 'vue'
 import { useExecutionStore } from '../../application/stores/execution'
 import { usePlanStore } from '../../application/stores/plan'
+import { useSystemStore } from '../../application/stores/system'
 import type { ItemResultDto, ItemStatus, StepDto, Tier } from '../../domain/models'
 import TierBadge from '../components/TierBadge.vue'
 import { useI18n } from '../i18n'
 
 const plan = usePlanStore()
+const system = useSystemStore()
 const exec = useExecutionStore()
 const { t, txt, err, gb, num, signedGb } = useI18n()
 const approval = computed(() => plan.approval)
@@ -138,7 +140,7 @@ async function run(tier: Tier) {
 
 onMounted(async () => {
   if (!approval.value) return
-  if (exec.tiers.join() !== approval.value.tiers.join()) exec.reset(approval.value.tiers)
+  if (exec.tiers.join() !== approval.value.tiers.join()) exec.reset(approval.value.tiers, plan.restorePoint && system.info?.os === 'windows')
   await previewNext()
 })
 </script>
@@ -200,6 +202,17 @@ onMounted(async () => {
               {{ tier }}
             </span>
           </div>
+        </div>
+      </div>
+      <!-- Proteção antes do primeiro tier: se o ponto não for criado, nada executa e o usuário decide. -->
+      <div v-if="exec.restorePoint !== 'off'" class="inset" style="flex-wrap: wrap" data-test="restore-point">
+        <span :class="{ ok: exec.restorePoint === 'created', warn: ['cancelled', 'failed', 'unsupported'].includes(exec.restorePoint) }">
+          <span v-if="exec.restorePoint === 'running'" class="spin-ring" aria-hidden="true" style="margin-right: 6px" />
+          {{ t(`execute.restorePoint.${exec.restorePoint}`, { detail: exec.restoreDetail ?? '' }) }}
+        </span>
+        <div v-if="['cancelled', 'failed', 'unsupported'].includes(exec.restorePoint)" class="actions">
+          <button type="button" class="btn" data-test="restore-retry" @click="exec.retryRestorePoint()">{{ t('execute.restorePoint.retry') }}</button>
+          <button type="button" class="btn" data-test="restore-skip" @click="exec.skipRestorePoint()">{{ t('execute.restorePoint.skip') }}</button>
         </div>
       </div>
       <Transition name="fade">

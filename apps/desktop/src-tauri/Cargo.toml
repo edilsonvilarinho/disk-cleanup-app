@@ -31,6 +31,10 @@ tauri-plugin-notification = "=2.8.1"
 semver = "1"
 reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 
+[target.'cfg(windows)'.dependencies]
+# UAC sob demanda para o ponto de restauração. Mesma versão já no lock.
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+
 [dev-dependencies]
 tempfile.workspace = true
 

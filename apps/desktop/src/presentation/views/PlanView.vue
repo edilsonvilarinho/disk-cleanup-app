@@ -27,6 +27,7 @@ const attention = ref<'tiers' | 'ack' | null>(null)
 const ackInput = ref<HTMLInputElement | null>(null)
 
 const ready = computed(() => classification.status === 'done' && system.info !== null)
+const windows = computed(() => system.info?.os === 'windows')
 const items = computed(() => classification.candidates.filter((c) => classification.selected.includes(c.id) && !c.blocked))
 const groups = computed(() =>
   (planStore.plan?.tiers ?? []).map((pt) => {
@@ -210,8 +211,15 @@ async function copy(text: string) {
             </div>
           </div>
         </div>
+        <div v-if="windows" class="ap-step" data-test="protection">
+          <span class="label-caps"><span class="ap-n">{{ running.length ? 3 : 2 }}</span>{{ t('plan.protection') }}</span>
+          <label class="field" style="gap: 10px; cursor: pointer">
+            <span class="switch"><input type="checkbox" data-test="restore-point-toggle" :checked="planStore.restorePoint" @change="planStore.setRestorePoint(($event.target as HTMLInputElement).checked)" /><i /></span>
+            <span>{{ t('plan.restorePoint') }} <span class="small warn">· {{ t('plan.restorePointAdmin') }}</span></span>
+          </label>
+        </div>
         <div class="ap-step">
-          <span class="label-caps"><span class="ap-n">{{ running.length ? 3 : 2 }}</span>{{ t('plan.confirm') }}</span>
+          <span class="label-caps"><span class="ap-n">{{ (running.length ? 3 : 2) + (windows ? 1 : 0) }}</span>{{ t('plan.confirm') }}</span>
           <label class="ack" :class="{ on: planStore.acknowledged, attn: attention === 'ack' }">
             <input ref="ackInput" type="checkbox" data-test="ack" :checked="planStore.acknowledged" @change="onAck" />
             <span>{{ t('plan.ack') }}</span>

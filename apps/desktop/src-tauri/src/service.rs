@@ -19,8 +19,8 @@ use disk_cleanup_domain::{
 
 use crate::dto::{
     ApprovalDto, ClassificationDto, DuplicatesDto, ExecutionEventDto, ItemResultDto, PlanDto,
-    ProfileDto, ReportDto, RestoreDto, RuleCheckDto, SimulationDto, SpaceItemDto, StepDto,
-    SurveyDto, SurveyRequestDto, SystemInfoDto, TextDto, TierRunDto, UserCustomizationDto,
+    ProfileDto, ReportDto, RestoreDto, RestorePointDto, RuleCheckDto, SimulationDto, SpaceItemDto,
+    StepDto, SurveyDto, SurveyRequestDto, SystemInfoDto, TextDto, TierRunDto, UserCustomizationDto,
     UserRuleDto, VolumeDto,
 };
 use crate::error::ErrorDto;
@@ -657,6 +657,33 @@ pub fn restore_from_trash(
             }
         })
         .collect())
+}
+
+/// Argumentos fixos do PowerShell elevado: só cria o ponto, sem perfil e parando
+/// no primeiro erro. Se outro ponto foi criado nas últimas 24 h, o Windows o mantém
+/// e não cria outro (sai sem erro).
+pub const RESTORE_POINT_ARGS: &str = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"Checkpoint-Computer -Description 'Disk Cleanup' -RestorePointType MODIFY_SETTINGS -ErrorAction Stop\"";
+
+/// Como terminou o processo elevado.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ElevatedOutcome {
+    Exited(u32),
+    /// O usuário recusou o UAC.
+    Cancelled,
+    /// Não deu para iniciar (mensagem/código do sistema).
+    Failed(String),
+    Unsupported,
+}
+
+pub fn restore_point_result(outcome: ElevatedOutcome) -> RestorePointDto {
+    let (status, detail) = match outcome {
+        ElevatedOutcome::Exited(0) => ("created", None),
+        ElevatedOutcome::Exited(code) => ("failed", Some(code.to_string())),
+        ElevatedOutcome::Cancelled => ("cancelled", None),
+        ElevatedOutcome::Failed(m) => ("failed", Some(m)),
+        ElevatedOutcome::Unsupported => ("unsupported", None),
+    };
+    RestorePointDto { status, detail }
 }
 
 /// Espaço que o app não limpa (arquivos do sistema e discos virtuais). Só lê tamanhos.

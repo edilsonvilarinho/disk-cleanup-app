@@ -20,6 +20,8 @@ export const usePlanStore = defineStore('plan', {
     simulation: null as SimulationDto[] | null,
     simulating: false,
     simError: null as ErrorInfo | null,
+    /** Criar ponto de restauração antes de executar (só Windows). */
+    restorePoint: false,
   }),
   getters: {
     canApprove: (state): boolean => state.plan !== null && state.approvedTiers.length > 0 && state.acknowledged,
@@ -32,6 +34,8 @@ export const usePlanStore = defineStore('plan', {
         this.plan = markRaw(await this.gateway.buildPlan(volume, selected))
         this.approvedTiers = this.plan.tiers.map((t) => t.tier)
         this.disposals = defaultDisposals(this.approvedTiers)
+        // Ligado por padrão quando há o que não é só cache.
+        this.restorePoint = this.approvedTiers.some((t) => t === 'C' || t === 'D')
         this.status = 'done'
       } catch (e) {
         this.plan = null
@@ -71,6 +75,9 @@ export const usePlanStore = defineStore('plan', {
       } finally {
         this.simulating = false
       }
+    },
+    setRestorePoint(value: boolean) {
+      this.restorePoint = value
     },
     setAcknowledged(value: boolean) {
       this.acknowledged = value

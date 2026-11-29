@@ -22,6 +22,7 @@ import type {
   RestoreDto,
   SimulationDto,
   SpaceItemDto,
+  RestorePointDto,
   ScanProgressDto,
   StepDto,
   SurveyDto,
@@ -451,6 +452,11 @@ export class DemoGateway implements DiskCleanupGateway {
       const outcome = c.kind === 'command' ? 'run' : c.kind === 'trash' ? 'empty_trash' : disposal === 'trash' ? 'trash' : 'remove'
       return { id: c.id, tier: c.tier, outcome, estimatedBytes: c.sizeBytes, nowBytes: outcome === 'run' ? null : c.sizeBytes, cause: null }
     })
+  }
+
+  async createRestorePoint(): Promise<RestorePointDto> {
+    await this.wait()
+    return { status: 'created', detail: null }
   }
 
   async systemSpace(): Promise<SpaceItemDto[]> {
