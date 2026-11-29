@@ -9,8 +9,8 @@ use disk_cleanup_application::{
     effective_exclusions, expand_template, export_plan, protected_paths_guard, ActionRunner,
     CatalogRepository, CatalogRule, ClassificationReport, ClassifyService, ContentHasher,
     DuplicateGroup, DuplicateService, Environment, ExecuteService, ExecutionProgress, FileWalker,
-    OrphanFinder, PathInspector, PlanCodec, ProcessProbe, ProjectFinder, RuleTarget, ScanProgress,
-    SurveyRequest, SurveyService, VolumeInfo,
+    OrphanFinder, PathInspector, PlanCodec, ProcessProbe, ProjectFinder, RestoreStatus, RuleTarget,
+    ScanProgress, SurveyRequest, SurveyService, TrashBin, VolumeInfo,
 };
 use disk_cleanup_domain::{
     approve, ApprovedPlan, ByteSize, CleanupReport, Disposal, ExclusionList, ItemResult, LargeFile,
@@ -19,8 +19,8 @@ use disk_cleanup_domain::{
 
 use crate::dto::{
     ApprovalDto, ClassificationDto, DuplicatesDto, ExecutionEventDto, ItemResultDto, PlanDto,
-    ProfileDto, ReportDto, RuleCheckDto, StepDto, SurveyDto, SurveyRequestDto, SystemInfoDto,
-    TextDto, TierRunDto, UserCustomizationDto, UserRuleDto, VolumeDto,
+    ProfileDto, ReportDto, RestoreDto, RuleCheckDto, StepDto, SurveyDto, SurveyRequestDto,
+    SystemInfoDto, TextDto, TierRunDto, UserCustomizationDto, UserRuleDto, VolumeDto,
 };
 use crate::error::ErrorDto;
 
@@ -207,6 +207,52 @@ impl std::fmt::Debug for ProjectSearch<'_> {
     }
 }
 
+/// Portas opcionais da classificação; ausente = aquela busca não acontece.
+#[derive(Clone, Copy, Default)]
+pub struct ClassifyPorts<'a> {
+    pub projects: Option<ProjectSearch<'a>>,
+    pub orphans: Option<&'a dyn OrphanFinder>,
+    /// Sem sonda, nada é bloqueado por estar em uso.
+    pub processes: Option<&'a dyn ProcessProbe>,
+    /// Itens antigos só com a idade mínima das preferências.
+    pub trash: Option<&'a dyn TrashBin>,
+}
+
+impl std::fmt::Debug for ClassifyPorts<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ClassifyPorts")
+            .field("projects", &self.projects)
+            .field("orphans", &self.orphans.is_some())
+            .field("processes", &self.processes.is_some())
+            .field("trash", &self.trash.is_some())
+            .finish()
+    }
+}
+
+/// Portas opcionais da execução.
+#[derive(Clone, Copy, Default)]
+pub struct ExecutePorts<'a> {
+    /// Pula o item cujo programa abriu depois da classificação.
+    pub processes: Option<&'a dyn ProcessProbe>,
+    /// Sem Lixeira, "esvaziar a Lixeira" é pulado.
+    pub trash: Option<&'a dyn TrashBin>,
+}
+
+impl std::fmt::Debug for ExecutePorts<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ExecutePorts")
+            .field("processes", &self.processes.is_some())
+            .field("trash", &self.trash.is_some())
+            .finish()
+    }
+}
+
+fn now_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
 /// Como `classify`, somando os artefatos de projeto (tier C) quando `projects` vem.
 pub fn classify_projects(
     session: &Session,
@@ -219,7 +265,17 @@ pub fn classify_projects(
 ) -> Result<ClassificationDto, ErrorDto> {
     let none = UserCustomizationDto::default();
     classify_custom(
-        session, catalog, env, inspector, baseline, extra, projects, None, None, &none,
+        session,
+        catalog,
+        env,
+        inspector,
+        baseline,
+        extra,
+        ClassifyPorts {
+            projects,
+            ..ClassifyPorts::default()
+        },
+        &none,
     )
 }
 
@@ -255,8 +311,8 @@ fn user_rule(dto: &UserRuleDto) -> Result<CatalogRule, ErrorDto> {
     })
 }
 
-/// Classificação com projetos, regras próprias, perfis desligados, sobras e
-/// programas abertos (`processes`: sem sonda, nada é bloqueado por estar em uso).
+/// Classificação com regras próprias, perfis desligados e as portas opcionais
+/// (projetos, sobras, programas abertos e Lixeira).
 #[allow(clippy::too_many_arguments)]
 pub fn classify_custom(
     session: &Session,
@@ -265,9 +321,7 @@ pub fn classify_custom(
     inspector: &dyn PathInspector,
     baseline: ExclusionList,
     extra: &[String],
-    projects: Option<ProjectSearch<'_>>,
-    orphans: Option<&dyn OrphanFinder>,
-    processes: Option<&dyn ProcessProbe>,
+    ports: ClassifyPorts<'_>,
     custom: &UserCustomizationDto,
 ) -> Result<ClassificationDto, ErrorDto> {
     let rules: Vec<CatalogRule> = custom
@@ -279,22 +333,23 @@ pub fn classify_custom(
         let state = session.lock();
         (state.largest.clone(), state.duplicates.clone())
     };
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
+    let now = now_secs();
     let mut service = ClassifyService::new(catalog, env, inspector)
         .with_large_files(&largest, now)
         .with_user_rules(&rules, &custom.disabled_profiles)
         .with_duplicates(&duplicates);
-    if let Some(search) = projects {
+    if let Some(search) = ports.projects {
         service = service.with_projects(search.finder, search.roots);
     }
     // Sobras de apps: opt-in nas Configurações (heurística com falsos positivos).
-    if let (true, Some(finder)) = (custom.find_orphans, orphans) {
+    if let (true, Some(finder)) = (custom.find_orphans, ports.orphans) {
         service = service.with_orphans(finder);
     }
-    if let Some(probe) = processes {
+    if let Some(probe) = ports.processes {
         service = service.with_processes(probe);
+    }
+    if let (Some(days), Some(bin)) = (custom.trash_min_age_days, ports.trash) {
+        service = service.with_trash(bin, now, days);
     }
     let report = service.run(baseline, extra)?;
     let dto = ClassificationDto::from(&report);
@@ -437,18 +492,26 @@ pub fn execute_tier(
     progress: &dyn ExecutionProgress,
     tier: &str,
 ) -> Result<TierRunDto, ErrorDto> {
-    execute_tier_with(session, runner, volumes, guard, progress, None, tier)
+    execute_tier_with(
+        session,
+        runner,
+        volumes,
+        guard,
+        progress,
+        ExecutePorts::default(),
+        tier,
+    )
 }
 
-/// Como `execute_tier`; com `processes`, pula o item cujo programa abriu depois
-/// da classificação (`skipped` / `in_use`), sem tocar no disco.
+/// Como `execute_tier`, com as portas opcionais: `processes` pula o item cujo
+/// programa abriu depois da classificação; `trash` permite esvaziar a Lixeira.
 pub fn execute_tier_with(
     session: &Session,
     runner: &dyn ActionRunner,
     volumes: &dyn VolumeInfo,
     guard: &SafetyGuard,
     progress: &dyn ExecutionProgress,
-    processes: Option<&dyn ProcessProbe>,
+    ports: ExecutePorts<'_>,
     tier: &str,
 ) -> Result<TierRunDto, ErrorDto> {
     let tier = parse_tier(tier)?;
@@ -470,8 +533,11 @@ pub fn execute_tier_with(
         .map(|c| c.watched_processes.clone())
         .unwrap_or_default();
     let mut service = ExecuteService::new(runner, volumes, guard, progress);
-    if let Some(probe) = processes {
+    if let Some(probe) = ports.processes {
         service = service.with_in_use(probe, &watched);
+    }
+    if let Some(bin) = ports.trash {
+        service = service.with_trash(bin, now_secs());
     }
     let run = service.execute(approved, tier)?;
     let dto = TierRunDto::from(&run);
@@ -488,6 +554,67 @@ pub fn report(session: &Session, volumes: &dyn VolumeInfo) -> Result<ReportDto, 
     let last = volumes.usage(approved.plan().volume())?;
     let report = CleanupReport::new(initial, state.runs.clone(), last);
     Ok(ReportDto::new(&report, state.classification.as_ref()))
+}
+
+/// Devolve ao lugar o que as execuções desta aprovação mandaram para a
+/// Lixeira. A interface só manda `id`s: o caminho vem do plano aprovado, e
+/// `id` que não foi para a Lixeira aqui volta como `unknown`.
+pub fn restore_from_trash(
+    session: &Session,
+    bin: &dyn TrashBin,
+    ids: &[String],
+) -> Result<Vec<RestoreDto>, ErrorDto> {
+    let state = session.lock();
+    let Some(approved) = state.approved.as_ref().filter(|_| !state.runs.is_empty()) else {
+        return Err(ErrorDto::new("no_execution"));
+    };
+    let path_of = |id: &str| -> Option<String> {
+        let trashed = state
+            .runs
+            .iter()
+            .flat_map(|r| &r.items)
+            .any(|i| i.id == id && i.trashed > ByteSize::ZERO);
+        if !trashed {
+            return None;
+        }
+        approved
+            .plan()
+            .tiers()
+            .into_iter()
+            .flat_map(|t| approved.plan().items(t))
+            .find(|item| item.id == id)
+            .and_then(|item| match &item.action {
+                disk_cleanup_domain::Action::RemovePath { path } => Some(path.clone()),
+                _ => None,
+            })
+    };
+    let known: Vec<(String, String)> = ids
+        .iter()
+        .filter_map(|id| path_of(id).map(|p| (id.clone(), p)))
+        .collect();
+    let paths: Vec<String> = known.iter().map(|(_, p)| p.clone()).collect();
+    let restored = disk_cleanup_application::restore_from_trash(bin, &paths)?;
+    Ok(ids
+        .iter()
+        .map(|id| {
+            let status = known
+                .iter()
+                .position(|(k, _)| k == id)
+                .map(|i| restored[i].1.clone());
+            let (status, detail) = match status {
+                None => ("unknown", None),
+                Some(RestoreStatus::Restored) => ("restored", None),
+                Some(RestoreStatus::NotInTrash) => ("not_in_trash", None),
+                Some(RestoreStatus::Occupied) => ("occupied", None),
+                Some(RestoreStatus::Failed(m)) => ("failed", Some(m)),
+            };
+            RestoreDto {
+                id: id.clone(),
+                status,
+                detail,
+            }
+        })
+        .collect())
 }
 
 /// Pastas que nunca podem ser o alvo de uma remoção.

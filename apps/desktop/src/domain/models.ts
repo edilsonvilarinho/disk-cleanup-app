@@ -4,7 +4,7 @@
 export type Tier = 'A' | 'B' | 'C' | 'D'
 export type Risk = 'none' | 'low' | 'redownload' | 'long-running'
 export type Health = 'healthy' | 'warning' | 'critical'
-export type ActionKind = 'path' | 'command' | 'uninstall'
+export type ActionKind = 'path' | 'command' | 'uninstall' | 'trash'
 
 export interface TextDto {
   pt: string
@@ -108,7 +108,15 @@ export interface CandidateDto {
   idleDays: number | null
 }
 
-export type CandidateOrigin = 'rule' | 'project' | 'file' | 'duplicate' | 'orphan'
+export type CandidateOrigin = 'rule' | 'project' | 'file' | 'duplicate' | 'orphan' | 'trash'
+
+/** Resultado de devolver um item da Lixeira ao lugar. */
+export interface RestoreDto {
+  id: string
+  status: 'restored' | 'not_in_trash' | 'occupied' | 'failed' | 'unknown'
+  /** Mensagem do sistema quando `failed`. */
+  detail: string | null
+}
 
 /** Resultado da busca de duplicados (só leitura). `keep` nunca vira candidato. */
 export interface DuplicatesDto {
@@ -182,6 +190,7 @@ export type CauseCode =
   | 'protected'
   | 'uninstall_unsupported'
   | 'in_use'
+  | 'trash_unsupported'
   | 'io'
   | 'exit'
 

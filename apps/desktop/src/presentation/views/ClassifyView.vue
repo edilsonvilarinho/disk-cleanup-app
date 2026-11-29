@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
 import { useClassificationStore, type ClassificationTab } from '../../application/stores/classification'
-import { MIN_IDLE_OPTIONS, type MinIdleDays } from '../../application/settings'
+import { MIN_IDLE_OPTIONS, TRASH_AGE_OPTIONS, type MinIdleDays, type TrashMinAgeDays } from '../../application/settings'
 import { useSettingsStore } from '../../application/stores/settings'
 import type { CandidateDto, SkippedDto } from '../../domain/models'
 import { inUseGroups } from '../../domain/inUse'
@@ -25,6 +25,12 @@ function onMinIdle(event: Event) {
   const days = Number((event.target as HTMLSelectElement).value) as MinIdleDays
   settings.setMinIdleDays(days)
   store.applyMinIdle(days)
+}
+
+/** Idade mínima dos itens da Lixeira: guarda e reclassifica (o tamanho muda). */
+function onTrashAge(event: Event) {
+  settings.setTrashMinAgeDays(Number((event.target as HTMLSelectElement).value) as TrashMinAgeDays)
+  void reload()
 }
 
 function idleText(c: CandidateDto): string {
@@ -179,14 +185,20 @@ function skipText(s: SkippedDto): string {
                 </td>
                 <td>
                   <label :for="`c-${c.id}`">{{ txt(c.label) }}</label>
-                  <span class="path">{{ c.target }}</span>
+                  <span v-if="c.origin === 'trash'" class="field" style="margin-top: 6px">
+                    <select class="select" data-test="trash-age" :aria-label="t('classify.trashAge')" :value="settings.trashMinAgeDays" @change="onTrashAge">
+                      <option v-for="d in TRASH_AGE_OPTIONS.filter((x) => x > 0)" :key="d" :value="d">{{ t('classify.trashOlder', { n: d }) }}</option>
+                    </select>
+                  </span>
+                  <span v-else class="path">{{ c.target }}</span>
                 </td>
                 <td class="num">{{ num(c.sizeBytes) }}</td>
                 <td class="small">{{ t(`risk.${c.risk}`) }}</td>
                 <td>
+                  <span v-if="c.origin === 'trash'" class="pill warn" style="margin-right: 6px">{{ t('classify.permanent') }}</span>
                   <span v-if="c.blocked" class="pill warn"><span class="dot" />{{ t('classify.blocked', { reason: t(`block.${c.blocked.code}`, { value: c.blocked.value }) }) }}</span>
                   <span v-else class="small muted">{{ txt(c.note) }}</span>
-                  <span v-if="c.origin !== 'rule'" class="small muted" style="display: block" data-test="idle">{{ idleText(c) }}</span>
+                  <span v-if="c.origin !== 'rule' && c.origin !== 'trash'" class="small muted" style="display: block" data-test="idle">{{ idleText(c) }}</span>
                 </td>
               </tr>
             </tbody>

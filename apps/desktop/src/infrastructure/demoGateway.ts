@@ -17,6 +17,7 @@ import type {
   ItemResultDto,
   PlanDto,
   ReportDto,
+  RestoreDto,
   ScanProgressDto,
   StepDto,
   SurveyDto,
@@ -284,7 +285,18 @@ export class DemoGateway implements DiskCleanupGateway {
           }),
         ]
       : []
-    this.custom = [...own, ...projects, ...dups, ...orphans]
+    const trash =
+      request.trashMinAgeDays === null
+        ? []
+        : [
+            candidate('trash-old', text('Lixeira · itens antigos', 'Recycle Bin · old items'), 'C', request.trashMinAgeDays >= 90 ? 3.8 : 6.2, String(request.trashMinAgeDays), {
+              kind: 'trash',
+              origin: 'trash',
+              risk: 'low',
+              note: text('itens antigos na Lixeira · apagados de vez', 'old items in the Recycle Bin · deleted for good'),
+            }),
+          ]
+    this.custom = [...own, ...projects, ...dups, ...orphans, ...trash]
     const extra = this.extra.map((pattern) => ({ pattern, reason: text('excluída nas Configurações', 'excluded in Settings') }))
     const isExcluded = (c: CandidateDto) => this.extra.some((p) => c.target.toLowerCase().startsWith(p.toLowerCase()))
     const candidates = [...CANDIDATES, ...this.custom, ...FILES].filter((c) => !isExcluded(c))
@@ -400,6 +412,12 @@ export class DemoGateway implements DiskCleanupGateway {
     }
     this.runs.push(run)
     return run
+  }
+
+  /** Demo: o que foi para a Lixeira volta; o resto não foi para lá. */
+  async restoreFromTrash(ids: string[]): Promise<RestoreDto[]> {
+    const trashed = new Set(this.runs.flatMap((r) => r.items.filter((i) => i.trashedBytes > 0).map((i) => i.id)))
+    return ids.map((id) => ({ id, status: trashed.has(id) ? ('restored' as const) : ('unknown' as const), detail: null }))
   }
 
   async report(): Promise<ReportDto> {

@@ -3,7 +3,7 @@ import { createPinia } from 'pinia'
 import { describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent } from 'vue'
 import { createMemoryHistory } from 'vue-router'
-import type { DiskCleanupGateway } from '../application/gateway'
+import type { ClassifyRequest, DiskCleanupGateway } from '../application/gateway'
 import { backgroundPlugin, type BackgroundPort } from '../application/background'
 import { exporterPlugin, type ReportExporter } from '../application/exporter'
 import { gatewayPlugin } from '../application/gatewayPlugin'
@@ -313,6 +313,28 @@ describe('Classificação', () => {
     await flushPromises()
     expect(classify).toHaveBeenCalledTimes(2)
     expect(wrapper.find('[data-test="in-use"]').exists()).toBe(false)
+  })
+
+  it('itens antigos da Lixeira vêm desmarcados, apagam de vez e a idade é escolhida na própria linha', async () => {
+    const trash = candidate('trash-old', 'C', 6.2, { kind: 'trash', target: '30', origin: 'trash', risk: 'low' })
+    const withTrash = { ...classification, candidates: [...classification.candidates, trash] }
+    const classify = vi.fn(async (_request: ClassifyRequest) => withTrash)
+    const { wrapper, saved } = await mountApp('/classificacao', fakeGateway({ classify }))
+    expect(classify.mock.calls[0]![0].trashMinAgeDays).toBe(30)
+    await wrapper.get('[data-test="tab-C"]').trigger('click')
+    const row = wrapper.findAll('[data-test="row"]').find((r) => r.text().includes('Rótulo trash-old'))!
+    expect((row.get('input[type="checkbox"]').element as HTMLInputElement).checked).toBe(false)
+    expect(row.text()).toContain('definitivo')
+    // "Marcar tier inteiro" não leva a Lixeira junto.
+    await wrapper.get('[data-test="toggle-tier"]').trigger('click')
+    await wrapper.get('[data-test="toggle-tier"]').trigger('click')
+    expect((row.get('input[type="checkbox"]').element as HTMLInputElement).checked).toBe(false)
+
+    await row.get('[data-test="trash-age"]').setValue('90')
+    await flushPromises()
+    expect(saved.at(-1)!.trashMinAgeDays).toBe(90)
+    expect(classify).toHaveBeenCalledTimes(2)
+    expect(classify.mock.calls[1]![0].trashMinAgeDays).toBe(90)
   })
 
   it('mostra carregamento enquanto classifica', async () => {
@@ -835,6 +857,28 @@ describe('Relatório', () => {
     expect(wrapper.get('[data-test="report-tiers"]').text()).toContain('14,2 GB na Lixeira')
   })
 
+  it('restaura da Lixeira o que esta limpeza mandou para lá e mostra o resultado de cada item', async () => {
+    const withTrash = { ...report, trashedBytes: 14.2 * GIB, runs: [runA, runCTrash] }
+    const restoreFromTrash = vi.fn(async (ids: string[]) => ids.map((id) => ({ id, status: 'occupied' as const, detail: null })))
+    const { wrapper } = await mountApp('/relatorio', fakeGateway({ report: vi.fn(async () => withTrash), restoreFromTrash }))
+    const card = wrapper.get('[data-test="restore"]')
+    expect(card.text()).toContain('Rótulo gradle-caches')
+    const button = wrapper.get('[data-test="restore-run"]')
+    expect(button.attributes('disabled')).toBeDefined()
+
+    await card.get('input[type="checkbox"]').setValue(true)
+    expect(wrapper.get('[data-test="restore-run"]').text()).toContain('Restaurar 1 item')
+    await wrapper.get('[data-test="restore-run"]').trigger('click')
+    await flushPromises()
+    expect(restoreFromTrash).toHaveBeenCalledWith(['gradle-caches'])
+    expect(card.text()).toContain('já existe algo no lugar')
+  })
+
+  it('sem nada na Lixeira, não oferece restaurar', async () => {
+    const { wrapper } = await mountApp('/relatorio')
+    expect(wrapper.find('[data-test="restore"]').exists()).toBe(false)
+  })
+
   it('sem execução, explica e aponta para a Execução', async () => {
     const { wrapper } = await mountApp(
       '/relatorio',
@@ -1103,6 +1147,7 @@ describe('Configurações', () => {
       userRules: [],
       disabledProfiles: [],
       findOrphans: false,
+      trashMinAgeDays: 30,
       backgroundEnabled: false,
       lowSpaceGb: 15,
       schedule: 'off',

@@ -28,6 +28,7 @@ export function fakeGateway(overrides: Partial<DiskCleanupGateway> = {}): DiskCl
       return run
     }),
     report: vi.fn(async () => report),
+    restoreFromTrash: vi.fn(async (ids: string[]) => ids.map((id) => ({ id, status: 'restored' as const, detail: null }))),
     ...overrides,
   }
 }

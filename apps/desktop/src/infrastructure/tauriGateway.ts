@@ -10,6 +10,7 @@ import type {
   ExecutionEventDto,
   PlanDto,
   ReportDto,
+  RestoreDto,
   ScanProgressDto,
   StepDto,
   SurveyDto,
@@ -42,11 +43,11 @@ export class TauriGateway implements DiskCleanupGateway {
   }
 
   classify(request: ClassifyRequest): Promise<ClassificationDto> {
-    const { extraExclusions, projectRoots, userRules, disabledProfiles, findOrphans } = request
+    const { extraExclusions, projectRoots, userRules, disabledProfiles, findOrphans, trashMinAgeDays } = request
     return this.call<ClassificationDto>('classify', {
       extraExclusions,
       projectRoots,
-      customization: { userRules, disabledProfiles, findOrphans },
+      customization: { userRules, disabledProfiles, findOrphans, trashMinAgeDays },
     })
   }
 
@@ -81,5 +82,9 @@ export class TauriGateway implements DiskCleanupGateway {
 
   report(): Promise<ReportDto> {
     return this.call<ReportDto>('report')
+  }
+
+  restoreFromTrash(ids: string[]): Promise<RestoreDto[]> {
+    return this.call<RestoreDto[]>('restore_from_trash', { ids })
   }
 }

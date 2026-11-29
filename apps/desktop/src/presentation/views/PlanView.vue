@@ -231,7 +231,7 @@ async function copy(text: string) {
             <div>
               <ul class="grp-items">
                 <li v-for="c in g.items" :key="c.id">
-                  <span class="gi-name">{{ txt(c.label) }}<span class="gi-path">{{ c.target }}</span></span>
+                  <span class="gi-name">{{ txt(c.label) }}<span class="gi-path">{{ c.kind === 'trash' ? t('classify.trashOlder', { n: c.target }) : c.target }}</span></span>
                   <span class="mono small muted">{{ c.kind }}</span>
                   <span class="small muted">{{ t(`risk.${c.risk}`) }}</span>
                   <span class="num">{{ num(c.sizeBytes) }}</span>

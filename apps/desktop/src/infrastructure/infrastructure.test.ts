@@ -17,15 +17,18 @@ describe('TauriGateway', () => {
       userRules: [{ label: 'T', path: 'C:\\t', tier: 'A' }],
       disabledProfiles: ['node'],
       findOrphans: true,
+      trashMinAgeDays: 30,
     })
+    await gateway.restoreFromTrash(['gradle'])
     await gateway.checkRule(['C:\\Projetos'], 'C:\\x')
     await gateway.findDuplicates()
     await gateway.buildPlan('C:', ['a'])
     expect(invoke).toHaveBeenCalledWith('classify', {
       extraExclusions: ['C:\\Projetos'],
       projectRoots: ['D:\\dev'],
-      customization: { userRules: [{ label: 'T', path: 'C:\\t', tier: 'A' }], disabledProfiles: ['node'], findOrphans: true },
+      customization: { userRules: [{ label: 'T', path: 'C:\\t', tier: 'A' }], disabledProfiles: ['node'], findOrphans: true, trashMinAgeDays: 30 },
     })
+    expect(invoke).toHaveBeenCalledWith('restore_from_trash', { ids: ['gradle'] })
     expect(invoke).toHaveBeenCalledWith('check_rule', { extraExclusions: ['C:\\Projetos'], path: 'C:\\x' })
     expect(invoke).toHaveBeenCalledWith('find_duplicates')
     expect(invoke).toHaveBeenCalledWith('build_plan', { volume: 'C:', selected: ['a'] })
@@ -249,6 +252,7 @@ describe('browserTheme', () => {
       userRules: [{ label: 'x', path: '/x/y/z', tier: 'C' as const }],
       disabledProfiles: ['rust'],
       findOrphans: false,
+      trashMinAgeDays: 7 as const,
       backgroundEnabled: true,
       lowSpaceGb: 25 as const,
       schedule: 'weekly' as const,

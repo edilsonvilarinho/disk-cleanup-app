@@ -9,6 +9,7 @@ import type {
   UserRule,
   PlanDto,
   ReportDto,
+  RestoreDto,
   ScanProgressDto,
   StepDto,
   SurveyDto,
@@ -31,6 +32,8 @@ export interface ClassifyRequest {
   disabledProfiles: string[]
   /** Sobras de apps desinstalados: experimental, desligado por padrão. */
   findOrphans: boolean
+  /** Itens na Lixeira há N+ dias viram candidato do tier C; `null` = não oferecer. */
+  trashMinAgeDays: number | null
 }
 
 export const EMPTY_CLASSIFY_REQUEST: ClassifyRequest = {
@@ -39,6 +42,7 @@ export const EMPTY_CLASSIFY_REQUEST: ClassifyRequest = {
   userRules: [],
   disabledProfiles: [],
   findOrphans: false,
+  trashMinAgeDays: null,
 }
 
 export interface DiskCleanupGateway {
@@ -55,6 +59,8 @@ export interface DiskCleanupGateway {
   previewTier(tier: Tier): Promise<StepDto[]>
   executeTier(tier: Tier, onEvent: (event: ExecutionEventDto) => void): Promise<TierRunDto>
   report(): Promise<ReportDto>
+  /** Devolve ao lugar o que esta limpeza mandou para a Lixeira (por `id` do item). */
+  restoreFromTrash(ids: string[]): Promise<RestoreDto[]>
 }
 
 export function messageOf(error: unknown): string {

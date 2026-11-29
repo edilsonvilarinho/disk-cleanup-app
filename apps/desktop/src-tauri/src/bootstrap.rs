@@ -18,12 +18,14 @@ use disk_cleanup_application::Environment;
 use disk_cleanup_infrastructure::{
     catalog_for, exclusions_for, FsActionRunner, FsProjectFinder, JwalkFileWalker,
     RegistryOrphanFinder, SkillPlanJsonCodec, SnapshotEnvironment, StdContentHasher,
-    SysinfoProcessProbe, SysinfoVolumeInfo, TomlCatalogRepository, WalkerPathInspector,
+    SysinfoProcessProbe, SysinfoVolumeInfo, SystemTrashBin, TomlCatalogRepository,
+    WalkerPathInspector,
 };
 
 use crate::dto::{
-    ApprovalDto, ClassificationDto, DuplicatesDto, PlanDto, ReportDto, RuleCheckDto, StepDto,
-    SurveyDto, SurveyRequestDto, SystemInfoDto, TierRunDto, UserCustomizationDto, VolumeDto,
+    ApprovalDto, ClassificationDto, DuplicatesDto, PlanDto, ReportDto, RestoreDto, RuleCheckDto,
+    StepDto, SurveyDto, SurveyRequestDto, SystemInfoDto, TierRunDto, UserCustomizationDto,
+    VolumeDto,
 };
 use crate::error::ErrorDto;
 use crate::export;
@@ -201,6 +203,7 @@ async fn classify(
         let env = SnapshotEnvironment::from_process();
         let session = app.state::<Session>();
         let finder = FsProjectFinder::default();
+        let trash = trash_bin();
         service::classify_custom(
             &session,
             &catalog_for(OS)?,
@@ -208,17 +211,24 @@ async fn classify(
             &WalkerPathInspector::new(JwalkFileWalker),
             exclusions_for(OS, &env),
             &extra_exclusions,
-            Some(service::ProjectSearch {
-                finder: &finder,
-                roots: &project_roots,
-            }),
-            Some(&RegistryOrphanFinder::default()),
-            Some(&SysinfoProcessProbe),
+            service::ClassifyPorts {
+                projects: Some(service::ProjectSearch {
+                    finder: &finder,
+                    roots: &project_roots,
+                }),
+                orphans: Some(&RegistryOrphanFinder::default()),
+                processes: Some(&SysinfoProcessProbe),
+                trash: Some(&trash),
+            },
             &customization,
         )
     })
     .await
     .map_err(join_error)?
+}
+
+fn trash_bin() -> SystemTrashBin<WalkerPathInspector<JwalkFileWalker>> {
+    SystemTrashBin::new(WalkerPathInspector::new(JwalkFileWalker))
 }
 
 #[tauri::command]
@@ -260,15 +270,28 @@ async fn execute_tier(app: AppHandle, tier: String) -> Result<TierRunDto, ErrorD
             let _ = app.emit(EXECUTION_EVENT, event);
         });
         let session = app.state::<Session>();
+        let trash = trash_bin();
         service::execute_tier_with(
             &session,
             &FsActionRunner::default(),
             &SysinfoVolumeInfo,
             &guard,
             &progress,
-            Some(&SysinfoProcessProbe),
+            service::ExecutePorts {
+                processes: Some(&SysinfoProcessProbe),
+                trash: Some(&trash),
+            },
             &tier,
         )
+    })
+    .await
+    .map_err(join_error)?
+}
+
+#[tauri::command]
+async fn restore_from_trash(app: AppHandle, ids: Vec<String>) -> Result<Vec<RestoreDto>, ErrorDto> {
+    tauri::async_runtime::spawn_blocking(move || {
+        service::restore_from_trash(&app.state::<Session>(), &trash_bin(), &ids)
     })
     .await
     .map_err(join_error)?
@@ -458,6 +481,7 @@ pub fn run(context: tauri::Context<tauri::Wry>) {
             approve_plan,
             preview_tier,
             execute_tier,
+            restore_from_trash,
             report,
             print_page,
             save_png,

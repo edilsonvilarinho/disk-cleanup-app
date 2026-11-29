@@ -42,6 +42,11 @@ enum KindModel {
         #[serde(rename = "alsoRemove", default)]
         also_remove: Vec<String>,
     },
+    /// Esvaziar a Lixeira do que está lá há `minAgeDays`+ dias.
+    Trash {
+        #[serde(rename = "minAgeDays")]
+        min_age_days: u32,
+    },
 }
 
 fn remove_action() -> String {
@@ -65,6 +70,9 @@ impl From<&PlanItem> for ItemModel {
                 display_name: display_name.clone(),
                 also_remove: also_remove.clone(),
             },
+            Action::EmptyTrash { min_age_days } => KindModel::Trash {
+                min_age_days: *min_age_days,
+            },
         };
         Self {
             id: item.id.clone(),
@@ -87,6 +95,7 @@ impl From<ItemModel> for PlanItem {
                 display_name,
                 also_remove,
             },
+            KindModel::Trash { min_age_days } => Action::EmptyTrash { min_age_days },
         };
         Self {
             id: model.id,

@@ -12,6 +12,7 @@ mod processes;
 mod progress;
 mod projects;
 mod runner;
+mod trash_bin;
 mod volume;
 mod walker;
 
@@ -27,5 +28,6 @@ pub use processes::SysinfoProcessProbe;
 pub use progress::SilentProgress;
 pub use projects::FsProjectFinder;
 pub use runner::{FsActionRunner, Recycler, SystemRecycler};
+pub use trash_bin::{trash_entry, trash_physical_path, trash_port_error, SystemTrashBin};
 pub use volume::SysinfoVolumeInfo;
 pub use walker::JwalkFileWalker;

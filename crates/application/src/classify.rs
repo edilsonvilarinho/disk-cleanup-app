@@ -9,7 +9,7 @@ use disk_cleanup_domain::{
 use crate::{
     expand_template, AppError, Catalog, CatalogRepository, CatalogRule, DuplicateGroup,
     Environment, FoundArtifact, OrphanFinder, PathInspector, ProcessProbe, ProjectFinder,
-    ProjectProfile, RuleTarget,
+    ProjectProfile, RuleTarget, TrashBin, TrashInfo,
 };
 
 /// Por que uma regra do catálogo não virou candidato.
@@ -91,6 +91,8 @@ pub struct ClassificationReport {
     /// `id` do candidato → executáveis que o usam. A execução checa de novo
     /// antes de cada item: o app pode abrir entre a aprovação e a remoção.
     pub watched_processes: BTreeMap<String, Vec<String>>,
+    /// Itens antigos da Lixeira oferecidos, quando há.
+    pub trash: Option<TrashInfo>,
 }
 
 impl ClassificationReport {
@@ -116,6 +118,7 @@ pub struct ClassifyService<'a> {
     duplicates: &'a [DuplicateGroup],
     orphans: Option<&'a dyn OrphanFinder>,
     processes: Option<&'a dyn ProcessProbe>,
+    trash: Option<(&'a dyn TrashBin, u64, u32)>,
 }
 
 /// Exclusões efetivas: obrigatórias + pastas das Configurações + catálogo.
@@ -155,7 +158,15 @@ impl<'a> ClassifyService<'a> {
             duplicates: &[],
             orphans: None,
             processes: None,
+            trash: None,
         }
+    }
+
+    /// Oferece como candidato do tier C o que está na Lixeira há
+    /// `min_age_days`+ dias. `now_secs`: agora em segundos Unix.
+    pub fn with_trash(mut self, bin: &'a dyn TrashBin, now_secs: u64, min_age_days: u32) -> Self {
+        self.trash = Some((bin, now_secs, min_age_days));
+        self
     }
 
     /// Bloqueia as regras cujo programa está aberto agora (`processes` do catálogo).
@@ -223,6 +234,7 @@ impl<'a> ClassifyService<'a> {
             duplicates: Vec::new(),
             orphans: Vec::new(),
             watched_processes: BTreeMap::new(),
+            trash: None,
         };
         for rule in catalog.rules.iter().chain(self.user_rules) {
             match self.evaluate(rule, &report.exclusions, &guard, &running) {
@@ -293,6 +305,7 @@ impl<'a> ClassifyService<'a> {
             }
         }
         self.find_orphans(&catalog, &mut report, &guard);
+        self.find_old_trash(&mut report);
         let (files, now) = self.large_files;
         for file in files {
             let id = format!("file:{}", file.path);
@@ -402,6 +415,40 @@ impl<'a> ClassifyService<'a> {
                 });
             }
         }
+    }
+
+    /// Lixeira indisponível (macOS, erro do sistema) não é notícia: some.
+    fn find_old_trash(&self, report: &mut ClassificationReport) {
+        let Some((bin, now, min_age_days)) = self.trash else {
+            return;
+        };
+        let Ok(entries) = bin.list() else {
+            return;
+        };
+        let old = crate::old_entries(&entries, now, min_age_days);
+        if old.is_empty() {
+            return;
+        }
+        let id = "trash-old".to_string();
+        let count = old.len();
+        report.trash = Some(TrashInfo {
+            id: id.clone(),
+            count,
+            min_age_days,
+        });
+        report.candidates.push(Candidate {
+            id,
+            label: LocalizedText::new("Lixeira · itens antigos", "Recycle Bin · old items"),
+            tier: Tier::C,
+            action: Action::EmptyTrash { min_age_days },
+            size: old.iter().map(|e| e.size).sum(),
+            risk: Risk::Low,
+            note: LocalizedText::new(
+                &format!("{count} itens na Lixeira há mais de {min_age_days} dias · apagados de vez"),
+                &format!("{count} items in the Recycle Bin for over {min_age_days} days · deleted for good"),
+            ),
+            availability: Availability::Selectable,
+        });
     }
 
     fn find_projects(&self, catalog: &Catalog) -> Vec<FoundArtifact> {

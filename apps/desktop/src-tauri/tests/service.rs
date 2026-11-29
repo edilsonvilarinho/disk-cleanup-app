@@ -327,6 +327,7 @@ fn every_skip_and_block_code_is_mapped() {
         duplicates: vec![],
         orphans: vec![],
         watched_processes: Default::default(),
+        trash: None,
         candidates: vec![],
         skipped: vec![
             SkippedRule {
@@ -514,7 +515,9 @@ fn check_rule_explains_why_a_folder_cannot_be_a_user_rule() {
 #[test]
 fn user_rules_and_disabled_profiles_reach_the_classification() {
     use disk_cleanup_application::ProjectProfile;
-    use disk_cleanup_desktop_lib::{classify_custom, UserCustomizationDto, UserRuleDto};
+    use disk_cleanup_desktop_lib::{
+        classify_custom, ClassifyPorts, UserCustomizationDto, UserRuleDto,
+    };
     let rule = |label: &str, path: &str, tier: &str| UserRuleDto {
         label: label.into(),
         path: path.into(),
@@ -527,6 +530,7 @@ fn user_rules_and_disabled_profiles_reach_the_classification() {
         ],
         disabled_profiles: vec!["node".into()],
         find_orphans: false,
+        trash_min_age_days: None,
     };
     let dto = classify_custom(
         &Session::default(),
@@ -535,9 +539,7 @@ fn user_rules_and_disabled_profiles_reach_the_classification() {
         &Inspector,
         ExclusionList::default(),
         &[],
-        None,
-        None,
-        None,
+        ClassifyPorts::default(),
         &custom,
     )
     .unwrap();
@@ -573,9 +575,7 @@ fn user_rules_and_disabled_profiles_reach_the_classification() {
             &Inspector,
             ExclusionList::default(),
             &[],
-            None,
-            None,
-            None,
+            ClassifyPorts::default(),
             &custom,
         )
         .unwrap_err()
@@ -693,7 +693,7 @@ fn duplicates_found_in_the_profile_become_duplicate_candidates() {
 #[test]
 fn orphans_only_when_enabled_in_the_settings() {
     use disk_cleanup_application::{FolderInfo, OrphanFinder};
-    use disk_cleanup_desktop_lib::{classify_custom, UserCustomizationDto};
+    use disk_cleanup_desktop_lib::{classify_custom, ClassifyPorts, UserCustomizationDto};
     use disk_cleanup_domain::InstalledApp;
     struct One;
     impl OrphanFinder for One {
@@ -729,9 +729,10 @@ fn orphans_only_when_enabled_in_the_settings() {
             &Inspector,
             ExclusionList::default(),
             &[],
-            None,
-            Some(&One),
-            None,
+            ClassifyPorts {
+                orphans: Some(&One),
+                ..ClassifyPorts::default()
+            },
             &custom,
         )
         .unwrap()

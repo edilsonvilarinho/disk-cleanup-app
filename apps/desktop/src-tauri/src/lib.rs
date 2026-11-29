@@ -11,9 +11,9 @@ mod update;
 pub use bootstrap::run;
 pub use dto::{
     ApprovalDto, BlockDto, CandidateDto, CauseDto, ClassificationDto, DuplicatesDto, ExclusionDto,
-    ExecutionEventDto, ItemResultDto, PlanDto, PlanTierDto, ProfileDto, ReportDto, RuleCheckDto,
-    SkippedDto, StepDto, SurveyDto, SurveyRequestDto, SystemInfoDto, TextDto, TierRunDto,
-    TreeNodeDto, UsageEntryDto, UserCustomizationDto, UserRuleDto, VolumeDto,
+    ExecutionEventDto, ItemResultDto, PlanDto, PlanTierDto, ProfileDto, ReportDto, RestoreDto,
+    RuleCheckDto, SkippedDto, StepDto, SurveyDto, SurveyRequestDto, SystemInfoDto, TextDto,
+    TierRunDto, TreeNodeDto, UsageEntryDto, UserCustomizationDto, UserRuleDto, VolumeDto,
 };
 pub use error::ErrorDto;
 pub use export::{
@@ -21,9 +21,9 @@ pub use export::{
 };
 pub use service::{
     approve_plan, build_plan, check_rule, classify, classify_custom, classify_projects,
-    execute_tier, execute_tier_with, find_duplicates, preview_tier, report, run_survey,
-    run_survey_in, safety_guard, system_info, volume_usage, CallbackExecution, CallbackProgress,
-    ProjectSearch, Session,
+    execute_tier, execute_tier_with, find_duplicates, preview_tier, report, restore_from_trash,
+    run_survey, run_survey_in, safety_guard, system_info, volume_usage, CallbackExecution,
+    CallbackProgress, ClassifyPorts, ExecutePorts, ProjectSearch, Session,
 };
 pub use update::{
     beta_manifest_url, manifest_url, releases_api_url, stable_manifest_url, DownloadProgress,

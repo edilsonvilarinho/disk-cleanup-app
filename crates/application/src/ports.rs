@@ -133,6 +133,29 @@ pub trait ActionRunner {
     fn run_command(&self, command: &str) -> Result<CommandOutcome, PortError>;
 }
 
+/// Item na Lixeira do sistema.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrashEntry {
+    /// Identificador do sistema (no Windows, o caminho físico na Lixeira).
+    pub id: String,
+    /// Onde estava antes de ir para a Lixeira.
+    pub original_path: String,
+    /// Quando foi para a Lixeira (segundos Unix), se o sistema informa.
+    pub deleted_at: Option<u64>,
+    pub size: ByteSize,
+}
+
+/// Lixeira do sistema. `list` devolve `PortError::Unsupported` onde não há
+/// API confiável (macOS): aí nada é oferecido nem restaurado pelo app.
+pub trait TrashBin {
+    fn list(&self) -> Result<Vec<TrashEntry>, PortError>;
+    /// Apaga de vez as entradas dadas (`id`).
+    fn purge(&self, ids: &[String]) -> Result<(), PortError>;
+    /// Devolve uma entrada ao caminho original; nunca sobrescreve.
+    /// `InvalidData`: caminho original ocupado; `NotFound`: já saiu da Lixeira.
+    fn restore(&self, id: &str) -> Result<(), PortError>;
+}
+
 /// Nomes dos executáveis em execução agora (ex.: `chrome.exe`). Lista vazia
 /// quando a plataforma não informa: aí nada é tratado como em uso.
 pub trait ProcessProbe {

@@ -17,6 +17,8 @@ pub enum SkipCause {
     UninstallUnsupported,
     /// O programa que usa o alvo abriu depois da classificação.
     InUse { process: String },
+    /// Não há Lixeira acessível pelo app nesta plataforma (macOS).
+    TrashUnsupported,
 }
 
 /// Por que um item falhou.

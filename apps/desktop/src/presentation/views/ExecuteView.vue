@@ -273,7 +273,7 @@ onMounted(async () => {
                 <p class="small muted">{{ t('execute.dryRunNote') }}</p>
                 <ul class="grp-items">
                   <li v-for="s in steps" :key="s.id" data-test="step">
-                    <span class="gi-name">{{ txt(s.label) }}<span class="gi-path">{{ s.target }}</span></span>
+                    <span class="gi-name">{{ txt(s.label) }}<span class="gi-path">{{ s.kind === 'trash' ? t('classify.trashOlder', { n: s.target }) : s.target }}</span></span>
                     <span class="mono small muted">{{ s.kind }}</span>
                     <span class="small muted">{{ s.disposal ? t(s.disposal === 'trash' ? 'execute.disposalTrash' : 'execute.disposalPermanent') : '' }}</span>
                     <span class="num">{{ num(s.estimatedBytes) }}</span>

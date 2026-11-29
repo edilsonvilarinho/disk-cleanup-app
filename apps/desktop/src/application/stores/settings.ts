@@ -3,7 +3,7 @@ import type { LanguagePreference } from '../../i18n/i18n'
 import type { UserRule } from '../../domain/models'
 import type { ClassifyRequest } from '../gateway'
 import type { ScanSchedule } from '../../domain/monitor'
-import { DEFAULT_SETTINGS, sanitizeSettings, type LowSpaceGb, type MinIdleDays, type Settings, type ThemeMode } from '../settings'
+import { DEFAULT_SETTINGS, sanitizeSettings, type LowSpaceGb, type MinIdleDays, type Settings, type ThemeMode, type TrashMinAgeDays } from '../settings'
 
 /** Acrescenta caminho aparado; `null` se vazio ou já existente (sem diferenciar maiúsculas). */
 function addPath(list: readonly string[], path: string): string[] | null {
@@ -23,6 +23,7 @@ export const useSettingsStore = defineStore('settings', {
         userRules: this.userRules.map((r) => ({ ...r })),
         disabledProfiles: [...this.disabledProfiles],
         findOrphans: this.findOrphans,
+        trashMinAgeDays: this.trashMinAgeDays === 0 ? null : this.trashMinAgeDays,
       }
     },
   },
@@ -43,6 +44,7 @@ export const useSettingsStore = defineStore('settings', {
         userRules: this.userRules.map((r) => ({ ...r })),
         disabledProfiles: [...this.disabledProfiles],
         findOrphans: this.findOrphans,
+        trashMinAgeDays: this.trashMinAgeDays,
         backgroundEnabled: this.backgroundEnabled,
         lowSpaceGb: this.lowSpaceGb,
         schedule: this.schedule,
@@ -130,6 +132,10 @@ export const useSettingsStore = defineStore('settings', {
       this.disabledProfiles = this.disabledProfiles.includes(id)
         ? this.disabledProfiles.filter((p) => p !== id)
         : [...this.disabledProfiles, id]
+      this.persist()
+    },
+    setTrashMinAgeDays(days: TrashMinAgeDays) {
+      this.trashMinAgeDays = days
       this.persist()
     },
     setMinIdleDays(days: MinIdleDays) {

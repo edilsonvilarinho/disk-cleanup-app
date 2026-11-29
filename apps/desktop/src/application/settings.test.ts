@@ -37,6 +37,7 @@ describe('sanitizeSettings', () => {
       userRules: [],
       disabledProfiles: [],
       findOrphans: false,
+      trashMinAgeDays: 30,
       backgroundEnabled: false,
       lowSpaceGb: 15,
       schedule: 'off',
@@ -63,6 +64,7 @@ describe('sanitizeSettings', () => {
         ],
         disabledProfiles: ['node', 'node', 1],
         findOrphans: true,
+        trashMinAgeDays: 90,
         backgroundEnabled: false,
         lowSpaceGb: 15,
         schedule: 'off',
@@ -84,6 +86,7 @@ describe('sanitizeSettings', () => {
       ],
       disabledProfiles: ['node'],
       findOrphans: true,
+      trashMinAgeDays: 90,
       backgroundEnabled: false,
       lowSpaceGb: 15,
       schedule: 'off',
@@ -91,7 +94,7 @@ describe('sanitizeSettings', () => {
       seenVersion: '0.1.0-beta.7',
     })
     expect(
-      sanitizeSettings({ language: 'fr', theme: 'roxo', extraExclusions: 'x', defaultDepth: 7, autoUpdate: 'sim', betaUpdates: 1, projectRoots: 'x', minIdleDays: 45, releaseNotes: 'x', seenVersion: 'v1' }),
+      sanitizeSettings({ language: 'fr', theme: 'roxo', extraExclusions: 'x', defaultDepth: 7, autoUpdate: 'sim', betaUpdates: 1, projectRoots: 'x', minIdleDays: 45, trashMinAgeDays: 45, releaseNotes: 'x', seenVersion: 'v1' }),
     ).toEqual(DEFAULT_SETTINGS)
   })
 })
@@ -123,6 +126,7 @@ describe('settings store', () => {
       userRules: [],
       disabledProfiles: [],
       findOrphans: false,
+      trashMinAgeDays: 30,
       backgroundEnabled: false,
       lowSpaceGb: 15,
       schedule: 'off',

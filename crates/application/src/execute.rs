@@ -7,7 +7,8 @@ use disk_cleanup_domain::{
 };
 
 use crate::{
-    ActionRunner, AppError, Environment, ExecutionProgress, PortError, ProcessProbe, VolumeInfo,
+    ActionRunner, AppError, Environment, ExecutionProgress, PortError, ProcessProbe, TrashBin,
+    VolumeInfo,
 };
 
 /// Guarda com as pastas que nunca podem ser alvo de remoção (perfil, AppData,
@@ -54,6 +55,7 @@ pub struct ExecuteService<'a> {
     guard: &'a SafetyGuard,
     progress: &'a dyn ExecutionProgress,
     in_use: Option<InUseCheck<'a>>,
+    trash: Option<(&'a dyn TrashBin, u64)>,
 }
 
 impl<'a> ExecuteService<'a> {
@@ -69,7 +71,14 @@ impl<'a> ExecuteService<'a> {
             guard,
             progress,
             in_use: None,
+            trash: None,
         }
+    }
+
+    /// Lixeira para `EmptyTrash`; sem ela, o item é pulado. `now_secs`: agora.
+    pub fn with_trash(mut self, bin: &'a dyn TrashBin, now_secs: u64) -> Self {
+        self.trash = Some((bin, now_secs));
+        self
     }
 
     /// Antes de cada item, pula o que tem programa vigiado aberto agora
@@ -173,6 +182,34 @@ impl<'a> ExecuteService<'a> {
                 },
                 ByteSize::ZERO,
             ),
+            Action::EmptyTrash { min_age_days } => {
+                (self.empty_trash(*min_age_days), ByteSize::ZERO)
+            }
+        }
+    }
+
+    /// Relista na hora: só sai o que continua velho o bastante agora.
+    fn empty_trash(&self, min_age_days: u32) -> ItemStatus {
+        let Some((bin, now)) = self.trash else {
+            return ItemStatus::Skipped {
+                cause: SkipCause::TrashUnsupported,
+            };
+        };
+        let purged = bin.list().and_then(|entries| {
+            let ids: Vec<String> = crate::old_entries(&entries, now, min_age_days)
+                .iter()
+                .map(|e| e.id.clone())
+                .collect();
+            bin.purge(&ids)
+        });
+        match purged {
+            Ok(()) => ItemStatus::Done,
+            Err(PortError::Unsupported(_)) => ItemStatus::Skipped {
+                cause: SkipCause::TrashUnsupported,
+            },
+            Err(e) => ItemStatus::Failed {
+                cause: FailCause::Io(port_message(e)),
+            },
         }
     }
 
@@ -249,6 +286,7 @@ fn target_of(action: &Action) -> String {
         Action::RemovePath { path } => path.clone(),
         Action::Command { command } => command.clone(),
         Action::Uninstall { display_name, .. } => display_name.clone(),
+        Action::EmptyTrash { min_age_days } => format!("{min_age_days}"),
     }
 }
 

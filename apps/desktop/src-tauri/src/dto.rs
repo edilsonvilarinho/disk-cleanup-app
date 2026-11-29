@@ -62,6 +62,18 @@ pub struct UserCustomizationDto {
     pub disabled_profiles: Vec<String>,
     /// Procurar sobras de apps desinstalados (desligado por padrão).
     pub find_orphans: bool,
+    /// Oferecer o que está na Lixeira há esta quantidade de dias (desligado = ausente).
+    pub trash_min_age_days: Option<u32>,
+}
+
+/// Resultado de devolver um item da Lixeira ao lugar:
+/// `restored` | `not_in_trash` | `occupied` | `failed` (`detail` do sistema) | `unknown`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RestoreDto {
+    pub id: String,
+    pub status: &'static str,
+    pub detail: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -280,7 +292,8 @@ pub struct CandidateDto {
     pub risk: &'static str,
     pub note: TextDto,
     pub blocked: Option<BlockDto>,
-    /// `rule` (catálogo) | `project` (artefato de projeto) | `file` (arquivo grande).
+    /// `rule` (catálogo) | `project` (artefato de projeto) | `file` (arquivo grande) |
+    /// `duplicate` | `orphan` | `trash` (itens antigos da Lixeira).
     pub origin: &'static str,
     /// Raiz do projeto, quando o candidato é artefato de projeto.
     pub project: Option<String>,
@@ -302,6 +315,7 @@ fn target_of(action: &Action) -> String {
         Action::RemovePath { path } => path.clone(),
         Action::Command { command } => command.clone(),
         Action::Uninstall { display_name, .. } => display_name.clone(),
+        Action::EmptyTrash { min_age_days } => min_age_days.to_string(),
     }
 }
 
@@ -400,6 +414,8 @@ impl From<&ClassificationReport> for ClassificationDto {
                     } else if let Some(o) = r.orphans.iter().find(|o| o.id == c.id) {
                         dto.origin = "orphan";
                         dto.idle_days = o.idle_days;
+                    } else if r.trash.as_ref().is_some_and(|t| t.id == c.id) {
+                        dto.origin = "trash";
                     }
                     dto
                 })
@@ -512,7 +528,7 @@ impl From<&PlannedStep> for StepDto {
 #[serde(rename_all = "camelCase")]
 pub struct CauseDto {
     /// `partial_os` | `partial_locked` | `missing` | `too_broad` | `protected` |
-    /// `uninstall_unsupported` | `in_use` | `io` | `exit`.
+    /// `uninstall_unsupported` | `in_use` | `trash_unsupported` | `io` | `exit`.
     pub code: &'static str,
     pub detail: Option<String>,
     pub exit_code: Option<i32>,
@@ -535,6 +551,9 @@ impl CauseDto {
             ItemStatus::Skipped {
                 cause: SkipCause::InUse { process },
             } => ("in_use", Some(process.clone()), None),
+            ItemStatus::Skipped {
+                cause: SkipCause::TrashUnsupported,
+            } => ("trash_unsupported", None, None),
             ItemStatus::Skipped {
                 cause: SkipCause::Unsafe(SafetyViolation::TooBroad { target }),
             } => ("too_broad", Some(target.clone()), None),

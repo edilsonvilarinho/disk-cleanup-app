@@ -7,8 +7,8 @@ use disk_cleanup_application::{
 };
 use disk_cleanup_desktop_lib::{
     approve_plan, build_plan, classify, classify_custom, execute_tier, execute_tier_with,
-    preview_tier, report, safety_guard, CallbackExecution, ExecutionEventDto, ItemResultDto,
-    Session, UserCustomizationDto,
+    preview_tier, report, safety_guard, CallbackExecution, ClassifyPorts, ExecutePorts,
+    ExecutionEventDto, ItemResultDto, Session, UserCustomizationDto,
 };
 use disk_cleanup_domain::{
     ByteSize, ExclusionList, FailCause, ItemResult, ItemStatus, LocalizedText, Risk, SafetyGuard,
@@ -496,9 +496,10 @@ fn app_aberto_na_classificacao_vira_bloqueio_in_use_no_dto() {
         &Inspector,
         ExclusionList::default(),
         &[],
-        None,
-        None,
-        Some(&Running("NODE.EXE")),
+        ClassifyPorts {
+            processes: Some(&Running("NODE.EXE")),
+            ..ClassifyPorts::default()
+        },
         &UserCustomizationDto::default(),
     )
     .unwrap();
@@ -525,7 +526,10 @@ fn app_aberto_entre_aprovacao_e_execucao_pula_o_item_com_causa_in_use() {
         &volume,
         &SafetyGuard::default(),
         &progress,
-        Some(&Running("node.exe")),
+        ExecutePorts {
+            processes: Some(&Running("node.exe")),
+            ..ExecutePorts::default()
+        },
         "A",
     )
     .unwrap();
