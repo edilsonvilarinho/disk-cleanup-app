@@ -383,7 +383,7 @@ describe('TauriUpdater', () => {
 describe('DemoUpdater', () => {
   it('fora do Tauri informa a versão de demonstração e nunca tem atualização', async () => {
     const updater = new DemoUpdater()
-    expect(await updater.appVersion()).toBe('0.1.0-beta.8+demo')
+    expect(await updater.appVersion()).toBe('0.1.0-beta.9+demo')
     expect(await updater.check(true)).toBeNull()
     const onProgress = vi.fn()
     await expect(updater.download(onProgress)).rejects.toEqual({ code: 'update_none', params: {} })

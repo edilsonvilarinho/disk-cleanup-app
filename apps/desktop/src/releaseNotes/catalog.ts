@@ -5,9 +5,185 @@
 import type { ReleaseNotes } from '../domain/releaseNotes'
 // GIF só da versão mais recente (orçamento no catalog.test.ts). Gravado do modo
 // demonstração por `scripts/record-readme-media.mjs` (cenários `rn-*`).
-import b8ReleaseNotes from './media/0.1.0-beta.8/rn-release-notes.gif'
 
 export const RELEASE_NOTES: ReleaseNotes[] = [
+  {
+    version: '0.1.0-beta.9',
+    date: '2026-11-28',
+    headline: { pt: 'App aberto, Lixeira, simulação e varredura mais completa', en: 'Open apps, Recycle Bin, simulation and a fuller survey' },
+    summary: {
+      pt: 'Cache de app aberto fica de fora, a Lixeira entra na limpeza e pode desfazer, dá para simular antes de aprovar, e a varredura mostra tipos, busca e outros volumes.',
+      en: 'Caches of open apps stay out, the Recycle Bin joins the cleanup and can undo, you can simulate before approving, and the survey shows types, search and other volumes.',
+    },
+    items: [
+      {
+        id: 'b9-in-use',
+        kind: 'new',
+        area: { pt: 'Classificação › Tier A', en: 'Classification › Tier A' },
+        title: { pt: 'App aberto fica de fora', en: 'Open apps stay out' },
+        body: {
+          pt: 'Cache do Chrome, Edge, VS Code, Discord e Steam só entra com o programa fechado. Um aviso diz qual está aberto, com Verificar de novo; se abrir durante a execução, o item é pulado.',
+          en: 'Chrome, Edge, VS Code, Discord and Steam caches only come in with the program closed. A notice says which one is open, with Check again; if it opens during the run, the item is skipped.',
+        },
+      },
+      {
+        id: 'b9-trash',
+        kind: 'new',
+        area: { pt: 'Classificação › Tier C', en: 'Classification › Tier C' },
+        title: { pt: 'Itens antigos da Lixeira', en: 'Old Recycle Bin items' },
+        body: {
+          pt: 'O que está na Lixeira há mais de 7, 30 ou 90 dias aparece no tier C, desmarcado e sempre definitivo.',
+          en: 'What has been in the Recycle Bin for over 7, 30 or 90 days shows up in tier C, unselected and always permanent.',
+        },
+      },
+      {
+        id: 'b9-restore',
+        kind: 'new',
+        area: { pt: 'Relatório', en: 'Report' },
+        title: { pt: 'Desfazer pela Lixeira', en: 'Undo through the Recycle Bin' },
+        body: {
+          pt: 'O que esta limpeza mandou para a Lixeira pode voltar ao lugar pelo Relatório. Nada é sobrescrito.',
+          en: 'What this cleanup sent to the Recycle Bin can go back from the Report. Nothing is overwritten.',
+        },
+      },
+      {
+        id: 'b9-simulate',
+        kind: 'new',
+        area: { pt: 'Plano', en: 'Plan' },
+        title: { pt: 'Simular sem apagar', en: 'Simulate without deleting' },
+        body: {
+          pt: 'Ao lado de Aprovar: roda as mesmas guardas da execução e diz, item a item, o que seria removido, pulado ou recusado.',
+          en: 'Next to Approve: runs the same guards as the execution and says, item by item, what would be removed, skipped or refused.',
+        },
+      },
+      {
+        id: 'b9-restore-point',
+        kind: 'new',
+        area: { pt: 'Plano › Proteção', en: 'Plan › Protection' },
+        title: { pt: 'Ponto de restauração do Windows', en: 'Windows restore point' },
+        body: {
+          pt: 'Opcional, antes do primeiro tier, pedindo administrador. Se não for criado, nada executa e você decide.',
+          en: 'Optional, before the first tier, asking for administrator. If it is not created, nothing runs and you decide.',
+        },
+      },
+      {
+        id: 'b9-survey',
+        kind: 'new',
+        route: 'survey',
+        area: { pt: 'Varredura', en: 'Survey' },
+        title: { pt: 'Por tipo, busca e exportar', en: 'By type, search and export' },
+        body: {
+          pt: 'O mapa ganhou Por tipo e Buscar (nos 1.000 maiores arquivos), e a varredura pode ser exportada em CSV ou JSON.',
+          en: 'The map gained By type and Search (over the 1,000 largest files), and the survey can be exported as CSV or JSON.',
+        },
+      },
+      {
+        id: 'b9-volumes',
+        kind: 'new',
+        route: 'survey',
+        area: { pt: 'Varredura', en: 'Survey' },
+        title: { pt: 'Outros volumes na mesma sessão', en: 'Other volumes in the same session' },
+        body: {
+          pt: 'Marque outros volumes para varrer em sequência; o do sistema continua sendo o da limpeza.',
+          en: 'Pick other volumes to scan in sequence; the system one is still the one cleaned.',
+        },
+      },
+      {
+        id: 'b9-space',
+        kind: 'new',
+        route: 'survey',
+        area: { pt: 'Varredura', en: 'Survey' },
+        title: { pt: 'Espaço que o app não limpa', en: 'Space the app does not clean' },
+        body: {
+          pt: 'Hibernação, paginação, discos do WSL e do Docker: quanto ocupam e como reduzir à mão. O app não executa esses ajustes.',
+          en: 'Hibernation, page file, WSL and Docker disks: how much they take and how to reduce them by hand. The app does not run these changes.',
+        },
+      },
+      {
+        id: 'b9-tidy',
+        kind: 'new',
+        area: { pt: 'Classificação › Tier D', en: 'Classification › Tier D' },
+        title: { pt: 'Pastas vazias e atalhos quebrados', en: 'Empty folders and broken shortcuts' },
+        body: {
+          pt: 'Sob demanda: pastas vazias paradas na Área de Trabalho e em Downloads, e atalhos cujo destino sumiu. Nada vem marcado.',
+          en: 'On demand: idle empty folders on the Desktop and in Downloads, and shortcuts whose target is gone. Nothing comes selected.',
+        },
+      },
+      {
+        id: 'b9-presets',
+        kind: 'new',
+        area: { pt: 'Classificação › Seleção', en: 'Classification › Selection' },
+        title: { pt: 'Perfis de seleção', en: 'Selection profiles' },
+        body: {
+          pt: 'Rápido, Dev, Profundo ou um perfil seu. Só marcam e desmarcam; arquivos seus nunca entram por perfil.',
+          en: 'Quick, Dev, Deep or your own profile. They only select and clear; your files never come from a profile.',
+        },
+      },
+      {
+        id: 'b9-forecast',
+        kind: 'new',
+        route: 'history',
+        area: { pt: 'Histórico', en: 'History' },
+        title: { pt: 'Quando o disco enche', en: 'When the disk fills up' },
+        body: {
+          pt: 'Com 4 ou mais varreduras em 14 ou mais dias, o Histórico estima em quantos dias o volume enche no ritmo atual.',
+          en: 'With 4 or more scans over 14 or more days, History estimates in how many days the volume fills up at the current pace.',
+        },
+      },
+      {
+        id: 'b9-backup',
+        kind: 'new',
+        route: 'settings',
+        tab: 'geral',
+        area: { pt: 'Configurações › Geral', en: 'Settings › General' },
+        title: { pt: 'Backup das configurações', en: 'Settings backup' },
+        body: {
+          pt: 'Exporte e importe regras, exclusões, projetos e perfis. Importar mostra o que muda e nunca tira uma exclusão.',
+          en: 'Export and import rules, exclusions, projects and profiles. Importing shows what changes and never removes an exclusion.',
+        },
+      },
+      {
+        id: 'b9-known-restore-point',
+        kind: 'known',
+        area: { pt: 'Plano › Proteção', en: 'Plan › Protection' },
+        title: { pt: 'Ponto de restauração ainda não verificado numa máquina real', en: 'Restore point not verified on a real machine yet' },
+        body: {
+          pt: 'O pedido de administrador (UAC) e a criação do ponto foram testados só por partes. Se falhar, a execução para e mostra o motivo.',
+          en: 'The administrator prompt (UAC) and the point creation were only tested in parts. If it fails, the run stops and shows why.',
+        },
+      },
+      {
+        id: 'b9-known-catalogs',
+        kind: 'known',
+        area: { pt: 'Linux e macOS', en: 'Linux and macOS' },
+        title: { pt: 'Caches de navegadores só no Windows', en: 'Browser caches on Windows only' },
+        body: {
+          pt: 'As regras novas de navegadores e apps foram conferidas numa máquina Windows; Linux e macOS ainda não têm. A Lixeira por idade não existe no macOS.',
+          en: 'The new browser and app rules were checked on a Windows machine; Linux and macOS do not have them yet. Recycle Bin by age does not exist on macOS.',
+        },
+      },
+      {
+        id: 'b9-known-update',
+        kind: 'known',
+        area: { pt: 'Atualização automática', en: 'Automatic update' },
+        title: { pt: 'Atualização automática não verificada fora do Windows', en: 'Automatic update not verified outside Windows' },
+        body: {
+          pt: 'AppImage, deb/rpm e macOS ainda não foram testados numa máquina real. Se falhar, baixe o pacote na página da versão no GitHub.',
+          en: 'AppImage, deb/rpm and macOS have not been tested on a real machine yet. If it fails, download the package from the release page on GitHub.',
+        },
+      },
+      {
+        id: 'b9-known-cli',
+        kind: 'known',
+        area: { pt: 'Linha de comando', en: 'Command line' },
+        title: { pt: 'A CLI ainda não vem nos pacotes', en: 'The CLI is not in the packages yet' },
+        body: {
+          pt: 'disk-cleanup-cli (survey, classify, execute com aprovação explícita) só compila a partir do código.',
+          en: 'disk-cleanup-cli (survey, classify, execute with explicit approval) only builds from source.',
+        },
+      },
+    ],
+  },
   {
     version: '0.1.0-beta.8',
     date: '2026-11-27',
@@ -25,13 +201,6 @@ export const RELEASE_NOTES: ReleaseNotes[] = [
         body: {
           pt: 'Um aviso acima da barra de status abre uma gaveta com novidades, correções (antes e agora) e problemas conhecidos. Aparece uma vez por versão, sem interromper; versões puladas entram juntas.',
           en: 'A notice above the status bar opens a drawer with new features, fixes (before and now) and known issues. It shows once per version, without interrupting; skipped versions come together.',
-        },
-        media: {
-          src: b8ReleaseNotes,
-          alt: {
-            pt: 'O aviso acima da barra de status abre a gaveta; a aba da versão anterior mostra as correções com antes e agora.',
-            en: 'The notice above the status bar opens the drawer; the previous version tab shows the fixes with before and now.',
-          },
         },
       },
       {

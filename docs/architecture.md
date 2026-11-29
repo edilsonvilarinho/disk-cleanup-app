@@ -100,6 +100,20 @@ ele é substituído por um fake.
 9. Arquivo grande (`TopFiles`, os 30 maiores ≥ 512 MiB da varredura) só é oferecido **dentro do perfil do
    usuário**, como tier D, nunca pré-marcado e fora do "marcar tier inteiro"; o destino padrão do tier D
    é a Lixeira.
+15. Programa aberto: regra com `processes` no catálogo fica bloqueada (`BlockReason::InUse`) enquanto o
+   executável roda; a execução checa de novo antes de cada item e pula (`SkipCause::InUse`) sem tocar no disco.
+16. Lixeira por idade: `Action::EmptyTrash` só entra pelo plano aprovado, é sempre definitiva e relista na
+   hora (só sai o que continua velho o bastante). Restaurar devolve só o que **esta** execução mandou para a
+   Lixeira (o caminho vem do plano aprovado, nunca da interface) e nunca sobrescreve.
+17. Simular (`Simulation`) roda as guardas da execução sobre o plano montado sem remover, mover nem executar,
+   e não aprova nada.
+18. Única ação elevada: o ponto de restauração do Windows, por UAC sob demanda, com argumentos fixos
+   (`RESTORE_POINT_ARGS`) e sem processo auxiliar. Se não for criado, nenhum tier executa até o usuário decidir.
+19. Pastas vazias e atalhos quebrados (sob demanda, tier D, nunca pré-marcados): pastas vazias só na Área de
+   Trabalho e em Downloads e paradas há 90+ dias; atalho só é "quebrado" com destino local lido sem ambiguidade
+   e unidade presente. Nunca percorre ponto de reanálise (junction, link, placeholder de nuvem).
+20. "Espaço que o app não limpa" (hibernação, paginação, discos do WSL/Docker, pontos de restauração) só lê
+   tamanhos e mostra como reduzir à mão; nada disso entra no plano.
 
 ## Idioma, erros e plataformas
 
@@ -131,3 +145,6 @@ ele é substituído por um fake.
 
 Tier B (desinstaladores via registro: MSI/NSIS/Inno/VS), DISM, helper elevado (UAC/polkit), Temp com
 filtro de idade, validação dos catálogos macOS/Linux em máquina real e rollback da atualização.
+Varredura rápida pela MFT do NTFS: exige o app elevado (volume cru) e um leitor próprio da MFT
+(registros com correção de setores, `$DATA` não residente, `$ATTRIBUTE_LIST`, hardlinks); referência
+medida na varredura atual: 98 s para 2,17 milhões de arquivos.
