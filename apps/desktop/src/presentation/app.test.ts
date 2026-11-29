@@ -596,6 +596,41 @@ describe('Aprovação no Plano', () => {
     return ctx
   }
 
+  it('simula sem apagar com o destino escolhido, mostra o resultado de cada item', async () => {
+    const simulatePlan = vi.fn(async () => [
+      { id: 'npm-cache', tier: 'A' as const, outcome: 'run' as const, estimatedBytes: 6.4 * GIB, nowBytes: null, cause: null },
+      { id: 'nvidia-dxcache', tier: 'A' as const, outcome: 'skip' as const, estimatedBytes: 4.8 * GIB, nowBytes: null, cause: { code: 'in_use' as const, detail: 'chrome.exe', exitCode: null } },
+      { id: 'gradle-caches', tier: 'C' as const, outcome: 'trash' as const, estimatedBytes: 14.2 * GIB, nowBytes: 14.3 * GIB, cause: null },
+    ])
+    const { wrapper } = await planScreen(fakeGateway({ simulatePlan }))
+    expect(wrapper.find('[data-test="sim-summary"]').exists()).toBe(false)
+    await wrapper.get('[data-test="dest-C-permanent"]').trigger('click')
+    await wrapper.get('[data-test="simulate"]').trigger('click')
+    await flushPromises()
+    expect(simulatePlan).toHaveBeenCalledWith({ A: 'permanent', C: 'permanent' })
+    expect(wrapper.get('[data-test="sim-summary"]').text()).toContain('2 rodariam')
+    expect(wrapper.get('[data-test="sim-summary"]').text()).toContain('1 pularia')
+    const outcomes = wrapper.findAll('[data-test="sim-outcome"]').map((o) => o.text())
+    expect(outcomes).toEqual([
+      'rodaria o comando',
+      'pularia: chrome.exe estava aberto',
+      'moveria para a Lixeira · 14,3 GB agora',
+    ])
+    expect(wrapper.get('[data-test="simulate"]').text()).toContain('Simular de novo')
+
+    // Trocar o destino invalida a simulação: ela usava o destino anterior.
+    await wrapper.get('[data-test="dest-C-trash"]').trigger('click')
+    expect(wrapper.find('[data-test="sim-summary"]').exists()).toBe(false)
+  })
+
+  it('erro na simulação aparece colado no botão e não bloqueia a aprovação', async () => {
+    const simulatePlan = vi.fn(async () => Promise.reject(new Error('sem plano')))
+    const { wrapper } = await planScreen(fakeGateway({ simulatePlan }))
+    await wrapper.get('[data-test="simulate"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-test="sim-error"]').text()).toContain('sem plano')
+  })
+
   it('só aprova com ciência e leva para a Execução', async () => {
     const { wrapper, gateway, router } = await planScreen()
     const approve = wrapper.get('[data-test="approve"]')

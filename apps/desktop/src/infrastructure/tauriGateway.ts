@@ -11,6 +11,7 @@ import type {
   PlanDto,
   ReportDto,
   RestoreDto,
+  SimulationDto,
   ScanProgressDto,
   StepDto,
   SurveyDto,
@@ -65,6 +66,10 @@ export class TauriGateway implements DiskCleanupGateway {
 
   approvePlan(tiers: Tier[], disposals: Partial<Record<Tier, Disposal>>, acknowledged: boolean): Promise<ApprovalDto> {
     return this.call<ApprovalDto>('approve_plan', { tiers, disposals, acknowledged })
+  }
+
+  simulatePlan(disposals: Partial<Record<Tier, Disposal>>): Promise<SimulationDto[]> {
+    return this.call<SimulationDto[]>('simulate_plan', { disposals })
   }
 
   previewTier(tier: Tier): Promise<StepDto[]> {

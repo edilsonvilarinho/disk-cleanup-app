@@ -19,8 +19,9 @@ use disk_cleanup_domain::{
 
 use crate::dto::{
     ApprovalDto, ClassificationDto, DuplicatesDto, ExecutionEventDto, ItemResultDto, PlanDto,
-    ProfileDto, ReportDto, RestoreDto, RuleCheckDto, StepDto, SurveyDto, SurveyRequestDto,
-    SystemInfoDto, TextDto, TierRunDto, UserCustomizationDto, UserRuleDto, VolumeDto,
+    ProfileDto, ReportDto, RestoreDto, RuleCheckDto, SimulationDto, StepDto, SurveyDto,
+    SurveyRequestDto, SystemInfoDto, TextDto, TierRunDto, UserCustomizationDto, UserRuleDto,
+    VolumeDto,
 };
 use crate::error::ErrorDto;
 
@@ -247,6 +248,9 @@ impl std::fmt::Debug for ExecutePorts<'_> {
     }
 }
 
+/// Portas opcionais da simulação (as mesmas que a execução usaria).
+pub type SimulationPorts<'a> = ExecutePorts<'a>;
+
 fn now_secs() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -463,6 +467,44 @@ pub fn approve_plan(
     state.initial = None;
     state.runs.clear();
     Ok(dto)
+}
+
+/// Simula o plano montado, antes da aprovação, com o destino escolhido por tier
+/// (`trash` | `permanent`; ausente = padrão). Não aprova, não muda a sessão e
+/// não toca no disco.
+pub fn simulate_plan(
+    session: &Session,
+    inspector: &dyn PathInspector,
+    guard: &SafetyGuard,
+    ports: SimulationPorts<'_>,
+    disposals: &BTreeMap<String, String>,
+) -> Result<Vec<SimulationDto>, ErrorDto> {
+    let disposals: BTreeMap<Tier, Disposal> = disposals
+        .iter()
+        .map(|(t, d)| Ok((parse_tier(t)?, d.parse::<Disposal>()?)))
+        .collect::<Result<_, ErrorDto>>()?;
+    let state = session.lock();
+    let plan = state
+        .plan
+        .as_ref()
+        .ok_or_else(|| ErrorDto::new("plan_required"))?;
+    let watched = state
+        .classification
+        .as_ref()
+        .map(|c| c.watched_processes.clone())
+        .unwrap_or_default();
+    let mut simulation = disk_cleanup_application::Simulation::new(inspector, guard);
+    if let Some(probe) = ports.processes {
+        simulation = simulation.with_in_use(probe, &watched);
+    }
+    if let Some(bin) = ports.trash {
+        simulation = simulation.with_trash(bin, now_secs());
+    }
+    Ok(simulation
+        .run(plan, &disposals)
+        .iter()
+        .map(SimulationDto::from)
+        .collect())
 }
 
 pub fn preview_tier(

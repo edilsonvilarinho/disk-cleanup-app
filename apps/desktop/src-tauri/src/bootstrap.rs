@@ -24,8 +24,8 @@ use disk_cleanup_infrastructure::{
 
 use crate::dto::{
     ApprovalDto, ClassificationDto, DuplicatesDto, PlanDto, ReportDto, RestoreDto, RuleCheckDto,
-    StepDto, SurveyDto, SurveyRequestDto, SystemInfoDto, TierRunDto, UserCustomizationDto,
-    VolumeDto,
+    SimulationDto, StepDto, SurveyDto, SurveyRequestDto, SystemInfoDto, TierRunDto,
+    UserCustomizationDto, VolumeDto,
 };
 use crate::error::ErrorDto;
 use crate::export;
@@ -248,6 +248,29 @@ fn approve_plan(
     acknowledged: bool,
 ) -> Result<ApprovalDto, ErrorDto> {
     service::approve_plan(&session, &tiers, &disposals, acknowledged)
+}
+
+#[tauri::command]
+async fn simulate_plan(
+    app: AppHandle,
+    disposals: BTreeMap<String, String>,
+) -> Result<Vec<SimulationDto>, ErrorDto> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let guard = service::safety_guard(&SnapshotEnvironment::from_process());
+        let trash = trash_bin();
+        service::simulate_plan(
+            &app.state::<Session>(),
+            &WalkerPathInspector::new(JwalkFileWalker),
+            &guard,
+            service::SimulationPorts {
+                processes: Some(&SysinfoProcessProbe),
+                trash: Some(&trash),
+            },
+            &disposals,
+        )
+    })
+    .await
+    .map_err(join_error)?
 }
 
 #[tauri::command]
@@ -482,6 +505,7 @@ pub fn run(context: tauri::Context<tauri::Wry>) {
             preview_tier,
             execute_tier,
             restore_from_trash,
+            simulate_plan,
             report,
             print_page,
             save_png,

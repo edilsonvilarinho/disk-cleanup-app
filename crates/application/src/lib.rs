@@ -8,6 +8,7 @@ mod error;
 mod execute;
 mod plan;
 mod ports;
+mod simulate;
 mod survey;
 mod template;
 mod trash;
@@ -29,6 +30,7 @@ pub use ports::{
     ProcessProbe, ProjectFinder, RemovalOutcome, ScanProgress, TrashBin, TrashEntry, VolumeInfo,
     WalkStats,
 };
+pub use simulate::{SimOutcome, SimulatedStep, Simulation};
 pub use survey::{SurveyReport, SurveyRequest, SurveyService};
 pub use template::expand_template;
 pub use trash::{old_entries, restore_from_trash, RestoreStatus, TrashInfo};

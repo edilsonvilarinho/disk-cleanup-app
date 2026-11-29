@@ -66,6 +66,41 @@ pub struct UserCustomizationDto {
     pub trash_min_age_days: Option<u32>,
 }
 
+/// O que a execução faria com um item agora, sem fazer:
+/// `remove` | `trash` | `run` | `empty_trash` | `skip` (com `cause`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SimulationDto {
+    pub id: String,
+    pub tier: String,
+    pub outcome: &'static str,
+    pub estimated_bytes: u64,
+    /// Tamanho medido agora (caminho e Lixeira); `null` para comando e pulado.
+    pub now_bytes: Option<u64>,
+    pub cause: Option<CauseDto>,
+}
+
+impl From<&disk_cleanup_application::SimulatedStep> for SimulationDto {
+    fn from(s: &disk_cleanup_application::SimulatedStep) -> Self {
+        use disk_cleanup_application::SimOutcome;
+        let (outcome, now, cause) = match &s.outcome {
+            SimOutcome::Remove { now } => ("remove", Some(now.bytes()), None),
+            SimOutcome::Trash { now } => ("trash", Some(now.bytes()), None),
+            SimOutcome::RunCommand => ("run", None, None),
+            SimOutcome::EmptyTrash { now } => ("empty_trash", Some(now.bytes()), None),
+            SimOutcome::Skip(cause) => ("skip", None, Some(CauseDto::skipped(cause))),
+        };
+        Self {
+            id: s.id.clone(),
+            tier: s.tier.to_string(),
+            outcome,
+            estimated_bytes: s.estimated.bytes(),
+            now_bytes: now,
+            cause,
+        }
+    }
+}
+
 /// Resultado de devolver um item da Lixeira ao lugar:
 /// `restored` | `not_in_trash` | `occupied` | `failed` (`detail` do sistema) | `unknown`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -534,7 +569,30 @@ pub struct CauseDto {
     pub exit_code: Option<i32>,
 }
 
+/// Código estável e detalhe de um item pulado (execução ou simulação).
+fn skip_code(cause: &SkipCause) -> (&'static str, Option<String>) {
+    match cause {
+        SkipCause::Missing => ("missing", None),
+        SkipCause::UninstallUnsupported => ("uninstall_unsupported", None),
+        SkipCause::Unsafe(SafetyViolation::TooBroad { target }) => {
+            ("too_broad", Some(target.clone()))
+        }
+        SkipCause::Unsafe(SafetyViolation::Protected { path }) => ("protected", Some(path.clone())),
+        SkipCause::InUse { process } => ("in_use", Some(process.clone())),
+        SkipCause::TrashUnsupported => ("trash_unsupported", None),
+    }
+}
+
 impl CauseDto {
+    fn skipped(cause: &SkipCause) -> Self {
+        let (code, detail) = skip_code(cause);
+        Self {
+            code,
+            detail,
+            exit_code: None,
+        }
+    }
+
     fn of(status: &ItemStatus) -> Option<Self> {
         let (code, detail, exit_code) = match status {
             ItemStatus::Done => return None,
@@ -542,24 +600,7 @@ impl CauseDto {
                 detail: Some(d), ..
             } => ("partial_os", Some(d.clone()), None),
             ItemStatus::Partial { detail: None, .. } => ("partial_locked", None, None),
-            ItemStatus::Skipped {
-                cause: SkipCause::Missing,
-            } => ("missing", None, None),
-            ItemStatus::Skipped {
-                cause: SkipCause::UninstallUnsupported,
-            } => ("uninstall_unsupported", None, None),
-            ItemStatus::Skipped {
-                cause: SkipCause::InUse { process },
-            } => ("in_use", Some(process.clone()), None),
-            ItemStatus::Skipped {
-                cause: SkipCause::TrashUnsupported,
-            } => ("trash_unsupported", None, None),
-            ItemStatus::Skipped {
-                cause: SkipCause::Unsafe(SafetyViolation::TooBroad { target }),
-            } => ("too_broad", Some(target.clone()), None),
-            ItemStatus::Skipped {
-                cause: SkipCause::Unsafe(SafetyViolation::Protected { path }),
-            } => ("protected", Some(path.clone()), None),
+            ItemStatus::Skipped { cause } => return Some(Self::skipped(cause)),
             ItemStatus::Failed {
                 cause: FailCause::Io(m),
             } => ("io", Some(m.clone()), None),

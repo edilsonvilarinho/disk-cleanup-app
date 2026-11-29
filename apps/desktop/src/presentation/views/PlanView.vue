@@ -53,6 +53,23 @@ const missing = computed(() => (planStore.approvedTiers.length === 0 ? t('plan.m
 
 const itemsLabel = (n: number) => (n === 1 ? t('common.item', { n }) : t('common.items', { n }))
 
+/** Resultado simulado por item e o resumo (rodaria × pularia). */
+const simById = computed(() => new Map((planStore.simulation ?? []).map((s) => [s.id, s])))
+const simCounts = computed(() => {
+  const all = planStore.simulation ?? []
+  const skip = all.filter((s) => s.outcome === 'skip').length
+  return { run: all.length - skip, skip }
+})
+function simText(id: string): string {
+  const s = simById.value.get(id)
+  if (!s) return ''
+  if (s.outcome === 'skip') {
+    const cause = s.cause ? t(`cause.${s.cause.code}`, { detail: s.cause.detail ?? '', exitCode: s.cause.exitCode ?? '?' }) : ''
+    return t('sim.skip', { cause })
+  }
+  return t(`sim.${s.outcome}`, { size: gb(s.nowBytes ?? s.estimatedBytes) })
+}
+
 onMounted(() => {
   if (ready.value) void planStore.build(volumeLabel(system.info!.volumeRoot), [...classification.selected])
   window.addEventListener('keydown', onKey)
@@ -204,6 +221,15 @@ async function copy(text: string) {
         <p v-else class="small ok" data-test="approve-ready">{{ t('plan.ready') }}</p>
         <p v-if="planStore.approveError" class="small err" role="alert" data-test="approve-error">{{ err(planStore.approveError) }}</p>
         <p class="small muted">{{ t('plan.approvalHint') }}</p>
+        <!-- Simular fica colado na aprovação: mesmo destino, nenhuma remoção. -->
+        <div class="row" style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px">
+          <button type="button" class="btn" data-test="simulate" :disabled="planStore.simulating || !running.length" @click="planStore.simulate()">
+            <span v-if="planStore.simulating" class="spin-ring" aria-hidden="true" />
+            {{ planStore.simulating ? t('plan.simulating') : planStore.simulation ? t('plan.simulateAgain') : t('plan.simulate') }}
+          </button>
+          <span class="small muted">{{ t('plan.simulateHint') }}</span>
+        </div>
+        <p v-if="planStore.simError" class="small err" role="alert" data-test="sim-error">{{ err(planStore.simError) }}</p>
       </div>
     </section>
 
@@ -211,7 +237,11 @@ async function copy(text: string) {
       <div class="card-head">
         <h2>{{ t('plan.byTier') }}</h2>
         <div class="actions">
-          <span class="small muted">{{ t('plan.order') }}</span>
+          <span v-if="planStore.simulation" class="small" data-test="sim-summary">
+            {{ t(simCounts.run === 1 ? 'plan.simRunOne' : 'plan.simRun', { n: simCounts.run }) }} ·
+            {{ t(simCounts.skip === 1 ? 'plan.simSkipOne' : 'plan.simSkip', { n: simCounts.skip }) }}
+          </span>
+          <span v-else class="small muted">{{ t('plan.order') }}</span>
           <button type="button" class="btn" data-test="toggle-groups" @click="toggleAll">{{ allOpen ? t('plan.collapseAll') : t('plan.expandAll') }}</button>
         </div>
       </div>
@@ -233,7 +263,8 @@ async function copy(text: string) {
                 <li v-for="c in g.items" :key="c.id">
                   <span class="gi-name">{{ txt(c.label) }}<span class="gi-path">{{ c.kind === 'trash' ? t('classify.trashOlder', { n: c.target }) : c.target }}</span></span>
                   <span class="mono small muted">{{ c.kind }}</span>
-                  <span class="small muted">{{ t(`risk.${c.risk}`) }}</span>
+                  <span v-if="simById.has(c.id)" class="small" :class="simById.get(c.id)!.outcome === 'skip' ? 'warn' : 'ok'" data-test="sim-outcome">{{ simText(c.id) }}</span>
+                  <span v-else class="small muted">{{ t(`risk.${c.risk}`) }}</span>
                   <span class="num">{{ num(c.sizeBytes) }}</span>
                 </li>
               </ul>

@@ -19,6 +19,7 @@ export function fakeGateway(overrides: Partial<DiskCleanupGateway> = {}): DiskCl
     buildPlan: vi.fn(async () => plan),
     approvePlan: vi.fn(async () => approval),
     previewTier: vi.fn(async () => stepsA),
+    simulatePlan: vi.fn(async () => []),
     executeTier: vi.fn(async (tier, onEvent) => {
       const run = tier === 'A' ? runA : runC
       for (const item of run.items) {

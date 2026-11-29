@@ -18,6 +18,7 @@ import type {
   PlanDto,
   ReportDto,
   RestoreDto,
+  SimulationDto,
   ScanProgressDto,
   StepDto,
   SurveyDto,
@@ -412,6 +413,16 @@ export class DemoGateway implements DiskCleanupGateway {
     }
     this.runs.push(run)
     return run
+  }
+
+  /** Demo: caminho sai ou vai para a Lixeira conforme o destino; comando roda. */
+  async simulatePlan(disposals: Partial<Record<Tier, Disposal>>): Promise<SimulationDto[]> {
+    if (this.planned.length === 0) throw fail('plan_required')
+    return this.planned.map((c) => {
+      const disposal = disposals[c.tier] ?? (c.tier === 'A' ? 'permanent' : 'trash')
+      const outcome = c.kind === 'command' ? 'run' : c.kind === 'trash' ? 'empty_trash' : disposal === 'trash' ? 'trash' : 'remove'
+      return { id: c.id, tier: c.tier, outcome, estimatedBytes: c.sizeBytes, nowBytes: outcome === 'run' ? null : c.sizeBytes, cause: null }
+    })
   }
 
   /** Demo: o que foi para a Lixeira volta; o resto não foi para lá. */

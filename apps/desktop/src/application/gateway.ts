@@ -11,6 +11,7 @@ import type {
   ReportDto,
   RestoreDto,
   ScanProgressDto,
+  SimulationDto,
   StepDto,
   SurveyDto,
   SystemInfoDto,
@@ -56,6 +57,8 @@ export interface DiskCleanupGateway {
   buildPlan(volume: string, selected: string[]): Promise<PlanDto>
   /** `disposals`: destino de cada tier; tier ausente usa o padrão do núcleo. */
   approvePlan(tiers: Tier[], disposals: Partial<Record<Tier, Disposal>>, acknowledged: boolean): Promise<ApprovalDto>
+  /** Roda as guardas da execução sobre o plano montado, sem aprovar nem apagar. */
+  simulatePlan(disposals: Partial<Record<Tier, Disposal>>): Promise<SimulationDto[]>
   previewTier(tier: Tier): Promise<StepDto[]>
   executeTier(tier: Tier, onEvent: (event: ExecutionEventDto) => void): Promise<TierRunDto>
   report(): Promise<ReportDto>

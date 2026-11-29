@@ -110,6 +110,17 @@ export interface CandidateDto {
 
 export type CandidateOrigin = 'rule' | 'project' | 'file' | 'duplicate' | 'orphan' | 'trash'
 
+/** O que a execução faria com um item agora, sem fazer. */
+export interface SimulationDto {
+  id: string
+  tier: Tier
+  outcome: 'remove' | 'trash' | 'run' | 'empty_trash' | 'skip'
+  estimatedBytes: number
+  /** Medido agora (caminho e Lixeira); `null` para comando e pulado. */
+  nowBytes: number | null
+  cause: CauseDto | null
+}
+
 /** Resultado de devolver um item da Lixeira ao lugar. */
 export interface RestoreDto {
   id: string
