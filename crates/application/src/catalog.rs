@@ -31,6 +31,8 @@ pub struct CatalogRule {
     pub target: RuleTarget,
     /// Variáveis de ambiente que, apontando para o alvo, o bloqueiam.
     pub watch_env: Vec<String>,
+    /// Executáveis que usam o alvo: aberto = bloqueado (ex.: `chrome.exe`).
+    pub processes: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

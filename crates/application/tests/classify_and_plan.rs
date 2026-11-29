@@ -18,6 +18,7 @@ fn rule(id: &str, tier: Tier, target: RuleTarget) -> CatalogRule {
         note: LocalizedText::new(&format!("nota {id}"), &format!("note {id}")),
         target,
         watch_env: vec![],
+        processes: vec![],
     }
 }
 
@@ -639,4 +640,106 @@ fn orphan_folders_need_no_installed_match_long_inactivity_and_no_ignore() {
         .run(ExclusionList::default(), &[])
         .unwrap();
     assert!(report.candidates.is_empty());
+}
+
+struct Running(Vec<&'static str>);
+
+impl disk_cleanup_application::ProcessProbe for Running {
+    fn running(&self) -> Vec<String> {
+        self.0.iter().map(|s| (*s).to_string()).collect()
+    }
+}
+
+fn chrome_catalog() -> FakeCatalog {
+    let mut cache = rule(
+        "chrome-cache",
+        Tier::A,
+        path(r"%LOCALAPPDATA%\Google\Chrome\Cache"),
+    );
+    cache.processes = vec!["chrome.exe".into()];
+    let npm = rule("npm", Tier::A, path(r"%LOCALAPPDATA%\npm-cache"));
+    FakeCatalog(Ok(Catalog {
+        rules: vec![cache, npm],
+        ..Catalog::default()
+    }))
+}
+
+fn chrome_inspector() -> FakeInspector {
+    FakeInspector::with(&[
+        (r"C:\Users\u\AppData\Local\Google\Chrome\Cache", 1900),
+        (r"C:\Users\u\AppData\Local\npm-cache", 600),
+    ])
+}
+
+#[test]
+fn app_aberto_bloqueia_a_regra_que_o_vigia() {
+    let (catalog, env, inspector) = (chrome_catalog(), env(), chrome_inspector());
+    let probe = Running(vec!["explorer.exe", "Chrome.exe"]);
+    let report = ClassifyService::new(&catalog, &env, &inspector)
+        .with_processes(&probe)
+        .run(ExclusionList::default(), &[])
+        .unwrap();
+    assert_eq!(
+        report.candidates[0].availability,
+        Availability::Blocked {
+            reason: BlockReason::InUse {
+                process: "chrome.exe".into()
+            }
+        }
+    );
+    assert!(report.candidates[1].availability.is_selectable());
+    assert_eq!(report.selectable_total().bytes(), 600);
+    assert_eq!(
+        report.watched_processes.get("chrome-cache"),
+        Some(&vec!["chrome.exe".to_string()])
+    );
+    assert!(!report.watched_processes.contains_key("npm"));
+}
+
+#[test]
+fn app_fechado_ou_sem_sonda_nao_bloqueia() {
+    let (catalog, env, inspector) = (chrome_catalog(), env(), chrome_inspector());
+    let closed = Running(vec!["explorer.exe"]);
+    let report = ClassifyService::new(&catalog, &env, &inspector)
+        .with_processes(&closed)
+        .run(ExclusionList::default(), &[])
+        .unwrap();
+    assert!(report
+        .candidates
+        .iter()
+        .all(|c| c.availability.is_selectable()));
+
+    // Sem sonda (CLI, plataforma sem lista de processos): nada é bloqueado,
+    // mas os processos vigiados seguem no relatório para a execução.
+    let report = ClassifyService::new(&catalog, &env, &inspector)
+        .run(ExclusionList::default(), &[])
+        .unwrap();
+    assert!(report
+        .candidates
+        .iter()
+        .all(|c| c.availability.is_selectable()));
+    assert_eq!(report.watched_processes.len(), 1);
+}
+
+#[test]
+fn bloqueio_de_toolchain_tem_prioridade_sobre_app_aberto() {
+    let mut cuda = rule("cuda", Tier::C, path(r"C:\cuda\v11.8"));
+    cuda.watch_env = vec!["CUDA_PATH".into()];
+    cuda.processes = vec!["nvcc.exe".into()];
+    let catalog = FakeCatalog(Ok(Catalog {
+        rules: vec![cuda],
+        ..Catalog::default()
+    }));
+    let (env, inspector) = (env(), FakeInspector::with(&[(r"C:\cuda\v11.8", 10)]));
+    let probe = Running(vec!["nvcc.exe"]);
+    let report = ClassifyService::new(&catalog, &env, &inspector)
+        .with_processes(&probe)
+        .run(ExclusionList::default(), &[])
+        .unwrap();
+    assert!(matches!(
+        &report.candidates[0].availability,
+        Availability::Blocked {
+            reason: BlockReason::EnvVar { .. }
+        }
+    ));
 }

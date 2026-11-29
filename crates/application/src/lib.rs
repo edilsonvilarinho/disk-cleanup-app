@@ -25,7 +25,7 @@ pub use plan::export_plan;
 pub use ports::{
     ActionRunner, CatalogRepository, CommandOutcome, Environment, ExecutionProgress, FileRecord,
     FileWalker, FolderInfo, FoundArtifact, OrphanFinder, PathInspector, PlanCodec, PortError,
-    ProjectFinder, RemovalOutcome, ScanProgress, VolumeInfo, WalkStats,
+    ProcessProbe, ProjectFinder, RemovalOutcome, ScanProgress, VolumeInfo, WalkStats,
 };
 pub use survey::{SurveyReport, SurveyRequest, SurveyService};
 pub use template::expand_template;

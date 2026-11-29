@@ -86,7 +86,7 @@ export interface ScanProgressDto {
 }
 
 export interface BlockDto {
-  code: 'env_var' | 'path_entry'
+  code: 'env_var' | 'path_entry' | 'in_use'
   value: string
 }
 
@@ -181,6 +181,7 @@ export type CauseCode =
   | 'too_broad'
   | 'protected'
   | 'uninstall_unsupported'
+  | 'in_use'
   | 'io'
   | 'exit'
 

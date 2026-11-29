@@ -138,6 +138,9 @@ const CANDIDATES: CandidateDto[] = [
   }),
   candidate('chrome-ondevice-model', text('Chrome — modelo on-device', 'Chrome — on-device model'), 'A', 3.9,
     '%LOCALAPPDATA%\\Google\\Chrome\\User Data\\OptGuideOnDeviceModel'),
+  candidate('chrome-cache', text('Chrome — Cache'), 'A', 1.4, '%LOCALAPPDATA%\Google\Chrome\User Data\Default\Cache', {
+    blocked: { code: 'in_use', value: 'chrome.exe' },
+  }),
   candidate('windows-update-download', text('Windows Update — Download'), 'A', 5.3, 'C:\\Windows\\SoftwareDistribution\\Download', {
     note: text('requer administrador', 'requires administrator'),
   }),

@@ -1,14 +1,15 @@
+use std::collections::BTreeMap;
 use std::fmt;
 
 use disk_cleanup_domain::{
-    belongs_to_installed, path_components, Action, Availability, ByteSize, Candidate,
-    ExclusionList, LargeFile, LocalizedText, Risk, Tier, ToolchainGuard,
+    belongs_to_installed, first_running, path_components, Action, Availability, BlockReason,
+    ByteSize, Candidate, ExclusionList, LargeFile, LocalizedText, Risk, Tier, ToolchainGuard,
 };
 
 use crate::{
     expand_template, AppError, Catalog, CatalogRepository, CatalogRule, DuplicateGroup,
-    Environment, FoundArtifact, OrphanFinder, PathInspector, ProjectFinder, ProjectProfile,
-    RuleTarget,
+    Environment, FoundArtifact, OrphanFinder, PathInspector, ProcessProbe, ProjectFinder,
+    ProjectProfile, RuleTarget,
 };
 
 /// Por que uma regra do catálogo não virou candidato.
@@ -87,6 +88,9 @@ pub struct ClassificationReport {
     pub large_files: Vec<LargeFileInfo>,
     pub duplicates: Vec<DuplicateInfo>,
     pub orphans: Vec<OrphanInfo>,
+    /// `id` do candidato → executáveis que o usam. A execução checa de novo
+    /// antes de cada item: o app pode abrir entre a aprovação e a remoção.
+    pub watched_processes: BTreeMap<String, Vec<String>>,
 }
 
 impl ClassificationReport {
@@ -111,6 +115,7 @@ pub struct ClassifyService<'a> {
     disabled_profiles: &'a [String],
     duplicates: &'a [DuplicateGroup],
     orphans: Option<&'a dyn OrphanFinder>,
+    processes: Option<&'a dyn ProcessProbe>,
 }
 
 /// Exclusões efetivas: obrigatórias + pastas das Configurações + catálogo.
@@ -149,7 +154,14 @@ impl<'a> ClassifyService<'a> {
             disabled_profiles: &[],
             duplicates: &[],
             orphans: None,
+            processes: None,
         }
+    }
+
+    /// Bloqueia as regras cujo programa está aberto agora (`processes` do catálogo).
+    pub fn with_processes(mut self, probe: &'a dyn ProcessProbe) -> Self {
+        self.processes = Some(probe);
+        self
     }
 
     /// Procura pastas de apps desinstalados nas `orphan_roots` do catálogo.
@@ -200,6 +212,7 @@ impl<'a> ClassifyService<'a> {
         let catalog = self.catalog.load()?;
         let exclusions = effective_exclusions(&catalog, self.env, baseline, extra);
         let guard = ToolchainGuard::new(self.env.vars(), self.env.path_entries());
+        let running = self.processes.map(|p| p.running()).unwrap_or_default();
 
         let mut report = ClassificationReport {
             candidates: Vec::new(),
@@ -209,10 +222,18 @@ impl<'a> ClassifyService<'a> {
             large_files: Vec::new(),
             duplicates: Vec::new(),
             orphans: Vec::new(),
+            watched_processes: BTreeMap::new(),
         };
         for rule in catalog.rules.iter().chain(self.user_rules) {
-            match self.evaluate(rule, &report.exclusions, &guard) {
-                Ok(candidate) => report.candidates.push(candidate),
+            match self.evaluate(rule, &report.exclusions, &guard, &running) {
+                Ok(candidate) => {
+                    if !rule.processes.is_empty() {
+                        report
+                            .watched_processes
+                            .insert(rule.id.clone(), rule.processes.clone());
+                    }
+                    report.candidates.push(candidate);
+                }
                 Err(reason) => report.skipped.push(SkippedRule {
                     id: rule.id.clone(),
                     reason,
@@ -453,6 +474,7 @@ impl<'a> ClassifyService<'a> {
         rule: &CatalogRule,
         exclusions: &ExclusionList,
         guard: &ToolchainGuard,
+        running: &[String],
     ) -> Result<Candidate, SkipReason> {
         let measured = expand_template(rule.target.measured_template(), self.env)
             .map_err(SkipReason::UnresolvedVariable)?;
@@ -477,7 +499,14 @@ impl<'a> ClassifyService<'a> {
                 command: command.clone(),
             },
         };
-        let availability = match guard.blocking_reason(&measured, &rule.watch_env) {
+        // Toolchain primeiro: é o bloqueio que fechar um programa não resolve.
+        let reason = guard
+            .blocking_reason(&measured, &rule.watch_env)
+            .or_else(|| {
+                first_running(&rule.processes, running)
+                    .map(|process| BlockReason::InUse { process })
+            });
+        let availability = match reason {
             Some(reason) => Availability::Blocked { reason },
             None => Availability::Selectable,
         };

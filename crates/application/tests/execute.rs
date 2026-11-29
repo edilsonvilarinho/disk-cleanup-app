@@ -442,3 +442,66 @@ fn preview_shows_the_disposal_of_paths_only() {
     let default = service.preview(&approved(&[Tier::A]), Tier::A).unwrap();
     assert_eq!(default[0].disposal, Some(Disposal::Permanent));
 }
+
+struct Running(Vec<&'static str>);
+
+impl disk_cleanup_application::ProcessProbe for Running {
+    fn running(&self) -> Vec<String> {
+        self.0.iter().map(|s| (*s).to_string()).collect()
+    }
+}
+
+fn watching_npm_and_pip() -> BTreeMap<String, Vec<String>> {
+    BTreeMap::from([
+        ("npm".to_string(), vec!["node.exe".to_string()]),
+        ("pip".to_string(), vec!["python.exe".to_string()]),
+    ])
+}
+
+#[test]
+fn app_aberto_depois_da_aprovacao_pula_o_item_sem_tocar_no_disco() {
+    let volume = SharedVolume(RefCell::new(1_000));
+    let runner = FakeRunner {
+        volume: &volume,
+        calls: RefCell::new(vec![]),
+    };
+    let (guard, events) = (SafetyGuard::new(vec![]), Events::default());
+    let probe = Running(vec!["Node.exe"]);
+    let watched = watching_npm_and_pip();
+    let run = ExecuteService::new(&runner, &volume, &guard, &events)
+        .with_in_use(&probe, &watched)
+        .execute(&approved(&[Tier::A]), Tier::A)
+        .unwrap();
+
+    assert_eq!(
+        run.items[0].status,
+        ItemStatus::Skipped {
+            cause: SkipCause::InUse {
+                process: "node.exe".into()
+            }
+        }
+    );
+    // pip vigia python.exe, que está fechado: roda normalmente.
+    assert_eq!(run.items[1].status, ItemStatus::Done);
+    let calls = runner.calls.borrow();
+    assert!(!calls.iter().any(|c| c.ends_with("npm-cache")));
+    assert!(calls.contains(&"cmd pip cache purge".to_string()));
+}
+
+#[test]
+fn sem_app_aberto_a_checagem_nao_muda_nada() {
+    let volume = SharedVolume(RefCell::new(1_000));
+    let runner = FakeRunner {
+        volume: &volume,
+        calls: RefCell::new(vec![]),
+    };
+    let (guard, events) = (SafetyGuard::new(vec![]), Events::default());
+    let probe = Running(vec!["explorer.exe"]);
+    let watched = watching_npm_and_pip();
+    let run = ExecuteService::new(&runner, &volume, &guard, &events)
+        .with_in_use(&probe, &watched)
+        .execute(&approved(&[Tier::A]), Tier::A)
+        .unwrap();
+    assert_eq!(run.items[0].status, ItemStatus::Done);
+    assert_eq!(run.items[1].status, ItemStatus::Done);
+}

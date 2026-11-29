@@ -291,6 +291,30 @@ describe('Classificação', () => {
     expect(wrapper.findAll('[data-test="row"]')).toHaveLength(2)
   })
 
+  it('agrupa os itens com programa aberto num aviso e reclassifica em "Verificar de novo"', async () => {
+    const chrome = { code: 'in_use' as const, value: 'chrome.exe' }
+    const open = {
+      ...classification,
+      candidates: [
+        ...classification.candidates,
+        candidate('chrome-cache', 'A', 1.4, { blocked: chrome }),
+        candidate('chrome-code', 'A', 0.5, { blocked: chrome }),
+      ],
+    }
+    const classify = vi.fn().mockResolvedValueOnce(open).mockResolvedValue(classification)
+    const { wrapper } = await mountApp('/classificacao', fakeGateway({ classify }))
+    const notice = wrapper.get('[data-test="in-use"]')
+    expect(notice.text()).toContain('chrome.exe aberto: 2 itens (1,9 GB) fora da seleção')
+    const rows = wrapper.findAll('[data-test="row"]')
+    expect(rows[2]!.get('input').attributes('disabled')).toBeDefined()
+    expect(rows[2]!.text()).toContain('chrome.exe está aberto')
+
+    await wrapper.get('[data-test="recheck-in-use"]').trigger('click')
+    await flushPromises()
+    expect(classify).toHaveBeenCalledTimes(2)
+    expect(wrapper.find('[data-test="in-use"]').exists()).toBe(false)
+  })
+
   it('mostra carregamento enquanto classifica', async () => {
     const classify = vi.fn(() => new Promise<typeof classification>(() => {}))
     const { wrapper } = await mountApp('/classificacao', fakeGateway({ classify }))

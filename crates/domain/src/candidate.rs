@@ -64,6 +64,8 @@ pub enum BlockReason {
     EnvVar { name: String },
     /// Entrada do `PATH` está dentro do alvo.
     PathEntry { entry: String },
+    /// Programa que usa o alvo está aberto (ex.: `chrome.exe` e o cache dele).
+    InUse { process: String },
 }
 
 impl Availability {

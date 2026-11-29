@@ -18,7 +18,7 @@ use disk_cleanup_application::Environment;
 use disk_cleanup_infrastructure::{
     catalog_for, exclusions_for, FsActionRunner, FsProjectFinder, JwalkFileWalker,
     RegistryOrphanFinder, SkillPlanJsonCodec, SnapshotEnvironment, StdContentHasher,
-    SysinfoVolumeInfo, TomlCatalogRepository, WalkerPathInspector,
+    SysinfoProcessProbe, SysinfoVolumeInfo, TomlCatalogRepository, WalkerPathInspector,
 };
 
 use crate::dto::{
@@ -213,6 +213,7 @@ async fn classify(
                 roots: &project_roots,
             }),
             Some(&RegistryOrphanFinder::default()),
+            Some(&SysinfoProcessProbe),
             &customization,
         )
     })
@@ -259,12 +260,13 @@ async fn execute_tier(app: AppHandle, tier: String) -> Result<TierRunDto, ErrorD
             let _ = app.emit(EXECUTION_EVENT, event);
         });
         let session = app.state::<Session>();
-        service::execute_tier(
+        service::execute_tier_with(
             &session,
             &FsActionRunner::default(),
             &SysinfoVolumeInfo,
             &guard,
             &progress,
+            Some(&SysinfoProcessProbe),
             &tier,
         )
     })

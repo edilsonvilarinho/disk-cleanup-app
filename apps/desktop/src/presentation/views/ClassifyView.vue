@@ -4,7 +4,9 @@ import { useClassificationStore, type ClassificationTab } from '../../applicatio
 import { MIN_IDLE_OPTIONS, type MinIdleDays } from '../../application/settings'
 import { useSettingsStore } from '../../application/stores/settings'
 import type { CandidateDto, SkippedDto } from '../../domain/models'
+import { inUseGroups } from '../../domain/inUse'
 import { TIERS } from '../../domain/selection'
+import AppIcon from '../components/AppIcon.vue'
 import TierBadge from '../components/TierBadge.vue'
 import { useI18n } from '../i18n'
 
@@ -16,6 +18,7 @@ onMounted(() => store.ensureLoaded(settings.classifyRequest, settings.minIdleDay
 const reload = () => store.load(settings.classifyRequest, settings.minIdleDays)
 const hasProjects = computed(() => store.visible.some((c) => c.project !== null))
 const hasFiles = computed(() => store.visible.some((c) => c.origin === 'file' || c.origin === 'duplicate' || c.origin === 'orphan'))
+const inUse = computed(() => inUseGroups(store.visible))
 const findDuplicates = () => store.findDuplicates(settings.classifyRequest, settings.minIdleDays)
 
 function onMinIdle(event: Event) {
@@ -145,6 +148,12 @@ function skipText(s: SkippedDto): string {
             })
           }}
         </p>
+        <!-- Requisito colado no que ele libera: fechar o programa devolve os itens à tabela. -->
+        <div v-for="g in inUse" :key="g.process" class="note warn-note" role="status" data-test="in-use">
+          <AppIcon name="warn" :size="15" />
+          <span style="flex: 1">{{ t('classify.inUse', { app: g.process, items: t(g.count === 1 ? 'common.item' : 'common.items', { n: g.count }), size: gb(g.bytes) }) }}</span>
+          <button type="button" class="btn" data-test="recheck-in-use" :disabled="store.status === 'running'" @click="reload">{{ t('classify.recheck') }}</button>
+        </div>
         <p v-if="store.visible.length === 0" class="muted" data-test="tier-empty">{{ t('classify.emptyTier') }}</p>
         <div v-else class="table-wrap">
           <table>

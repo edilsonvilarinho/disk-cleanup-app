@@ -1,11 +1,14 @@
+use std::collections::BTreeMap;
 use std::fmt;
 
 use disk_cleanup_domain::{
-    Action, ApprovedPlan, ByteSize, Disposal, FailCause, ItemResult, ItemStatus, LocalizedText,
-    PlanItem, SafetyGuard, SkipCause, Tier, TierRun,
+    first_running, Action, ApprovedPlan, ByteSize, Disposal, FailCause, ItemResult, ItemStatus,
+    LocalizedText, PlanItem, SafetyGuard, SkipCause, Tier, TierRun,
 };
 
-use crate::{ActionRunner, AppError, Environment, ExecutionProgress, PortError, VolumeInfo};
+use crate::{
+    ActionRunner, AppError, Environment, ExecutionProgress, PortError, ProcessProbe, VolumeInfo,
+};
 
 /// Guarda com as pastas que nunca podem ser alvo de remoção (perfil, AppData,
 /// ProgramData, Program Files, SystemRoot, TEMP...), lidas do ambiente.
@@ -27,6 +30,9 @@ pub fn protected_paths_guard(env: &dyn Environment) -> SafetyGuard {
     SafetyGuard::new(PROTECTED_VARS.iter().filter_map(|v| env.var(v)).collect())
 }
 
+/// Sonda de processos e, por `id` de item, os executáveis que o usam.
+type InUseCheck<'a> = (&'a dyn ProcessProbe, &'a BTreeMap<String, Vec<String>>);
+
 /// O que um item vai fazer (dry-run): nenhuma ação é executada.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlannedStep {
@@ -47,6 +53,7 @@ pub struct ExecuteService<'a> {
     volumes: &'a dyn VolumeInfo,
     guard: &'a SafetyGuard,
     progress: &'a dyn ExecutionProgress,
+    in_use: Option<InUseCheck<'a>>,
 }
 
 impl<'a> ExecuteService<'a> {
@@ -61,7 +68,25 @@ impl<'a> ExecuteService<'a> {
             volumes,
             guard,
             progress,
+            in_use: None,
         }
+    }
+
+    /// Antes de cada item, pula o que tem programa vigiado aberto agora
+    /// (`watched`: `id` do item → executáveis, da classificação).
+    pub fn with_in_use(
+        mut self,
+        probe: &'a dyn ProcessProbe,
+        watched: &'a BTreeMap<String, Vec<String>>,
+    ) -> Self {
+        self.in_use = Some((probe, watched));
+        self
+    }
+
+    fn running_process(&self, id: &str) -> Option<String> {
+        let (probe, watched) = self.in_use?;
+        let names = watched.get(id)?;
+        first_running(names, &probe.running())
     }
 
     pub fn preview(
@@ -93,7 +118,15 @@ impl<'a> ExecuteService<'a> {
         let mut results = Vec::with_capacity(items.len());
         for item in items {
             self.progress.item_started(&item.id);
-            let (status, trashed) = self.run(&item.action, disposal);
+            let (status, trashed) = match self.running_process(&item.id) {
+                Some(process) => (
+                    ItemStatus::Skipped {
+                        cause: SkipCause::InUse { process },
+                    },
+                    ByteSize::ZERO,
+                ),
+                None => self.run(&item.action, disposal),
+            };
             let after = self
                 .volumes
                 .usage(volume)

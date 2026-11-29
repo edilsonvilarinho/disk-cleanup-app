@@ -63,6 +63,7 @@ impl CatalogRepository for Catalogue {
             note: LocalizedText::new("nota", "note"),
             target: RuleTarget::Path { path: path.into() },
             watch_env: vec!["CUDA_PATH".into()],
+            processes: vec![],
         };
         Ok(Catalog {
             projects: Vec::new(),
@@ -325,6 +326,7 @@ fn every_skip_and_block_code_is_mapped() {
         large_files: vec![],
         duplicates: vec![],
         orphans: vec![],
+        watched_processes: Default::default(),
         candidates: vec![],
         skipped: vec![
             SkippedRule {
@@ -535,6 +537,7 @@ fn user_rules_and_disabled_profiles_reach_the_classification() {
         &[],
         None,
         None,
+        None,
         &custom,
     )
     .unwrap();
@@ -570,6 +573,7 @@ fn user_rules_and_disabled_profiles_reach_the_classification() {
             &Inspector,
             ExclusionList::default(),
             &[],
+            None,
             None,
             None,
             &custom,
@@ -727,6 +731,7 @@ fn orphans_only_when_enabled_in_the_settings() {
             &[],
             None,
             Some(&One),
+            None,
             &custom,
         )
         .unwrap()

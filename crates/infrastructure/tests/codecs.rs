@@ -31,6 +31,7 @@ risk = "redownload"
 kind = "path"
 path = 'C:\cuda'
 watch_env = ["CUDA_PATH"]
+processes = ["nvcc.exe", "  "]
 
 [[rule]]
 id = "dism"
@@ -76,6 +77,9 @@ fn toml_catalog_parses_rules_exclusions_and_defaults() {
     let cuda = &catalog.rules[1];
     assert_eq!((cuda.tier, cuda.risk), (Tier::C, Risk::Redownload));
     assert_eq!(cuda.watch_env, ["CUDA_PATH"]);
+    // Nome em branco no catálogo é descartado na leitura.
+    assert_eq!(cuda.processes, ["nvcc.exe"]);
+    assert!(npm.processes.is_empty());
     assert_eq!(cuda.note, LocalizedText::default());
     assert_eq!(catalog.rules[2].risk, Risk::LongRunning);
     assert_eq!(catalog.rules[3].risk, Risk::Low);
@@ -301,7 +305,16 @@ fn bundled_catalogs_have_project_profiles_and_roots() {
     for os in ["windows", "linux", "macos"] {
         let catalog = catalog_for(os).unwrap().load().unwrap();
         let ids: Vec<_> = catalog.projects.iter().map(|p| p.id.as_str()).collect();
-        for id in ["node", "rust", "python", "gradle", "maven", "dotnet"] {
+        for id in [
+            "node",
+            "rust",
+            "python",
+            "gradle",
+            "maven",
+            "dotnet",
+            "flutter",
+            "cocoapods",
+        ] {
             assert!(ids.contains(&id), "{os} sem perfil {id}");
         }
         assert!(
@@ -316,6 +329,48 @@ fn bundled_catalogs_have_project_profiles_and_roots() {
             );
         }
     }
+}
+
+/// Cache de navegador e de app aberto só sai com o programa fechado: toda regra
+/// desses alvos vigia o executável, senão o item falha em pedaços na execução.
+#[test]
+fn bundled_windows_app_caches_watch_their_process() {
+    let catalog = catalog_for("windows").unwrap().load().unwrap();
+    let watched = |id: &str| {
+        catalog
+            .rules
+            .iter()
+            .find(|r| r.id == id)
+            .unwrap_or_else(|| panic!("sem regra {id}"))
+            .processes
+            .clone()
+    };
+    for id in [
+        "chrome-cache",
+        "chrome-code-cache",
+        "chrome-gpu-cache",
+        "chrome-grshader-cache",
+        "chrome-shader-cache",
+        "chrome-ondevice-model",
+    ] {
+        assert_eq!(watched(id), ["chrome.exe"], "{id}");
+    }
+    for id in ["edge-cache", "edge-code-cache", "edge-gpu-cache"] {
+        assert_eq!(watched(id), ["msedge.exe"], "{id}");
+    }
+    for id in ["vscode-cache", "vscode-code-cache", "vscode-cached-data"] {
+        assert_eq!(watched(id), ["Code.exe"], "{id}");
+    }
+    for id in ["discord-cache", "discord-code-cache", "discord-gpu-cache"] {
+        assert_eq!(watched(id), ["Discord.exe"], "{id}");
+    }
+    assert_eq!(
+        watched("steam-htmlcache"),
+        ["steam.exe", "steamwebhelper.exe"]
+    );
+    assert_eq!(watched("dart-pub-cache"), ["dart.exe"]);
+    // Nada vigia processo por acaso: só caches de programas com janela.
+    assert!(watched("npm-cache").is_empty());
 }
 
 /// Nenhuma regra embutida pode conter (ou cair dentro de) uma exclusão: o

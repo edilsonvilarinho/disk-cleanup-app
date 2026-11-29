@@ -268,3 +268,19 @@ markers = ["*.csproj", "*.fsproj", "*.sln"]
 artifacts = ["bin", "obj"]
 note = "dotnet build recria"
 note_en = "dotnet build recreates it"
+
+[[project]]
+id = "flutter"
+label = "Flutter/Dart"
+markers = ["pubspec.yaml"]
+artifacts = [".dart_tool", "build"]
+note = "flutter pub get / flutter build recria"
+note_en = "flutter pub get / flutter build recreates it"
+
+[[project]]
+id = "cocoapods"
+label = "CocoaPods"
+markers = ["Podfile"]
+artifacts = ["Pods"]
+note = "pod install recria"
+note_en = "pod install recreates it"

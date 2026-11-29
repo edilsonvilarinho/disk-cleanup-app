@@ -240,7 +240,8 @@ impl SurveyDto {
     }
 }
 
-/// Por que um candidato está bloqueado: `env_var` (nome) ou `path_entry` (entrada).
+/// Por que um candidato está bloqueado: `env_var` (nome), `path_entry` (entrada)
+/// ou `in_use` (executável aberto).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct BlockDto {
     pub code: &'static str,
@@ -257,6 +258,10 @@ impl From<&BlockReason> for BlockDto {
             BlockReason::PathEntry { entry } => Self {
                 code: "path_entry",
                 value: entry.clone(),
+            },
+            BlockReason::InUse { process } => Self {
+                code: "in_use",
+                value: process.clone(),
             },
         }
     }
@@ -507,7 +512,7 @@ impl From<&PlannedStep> for StepDto {
 #[serde(rename_all = "camelCase")]
 pub struct CauseDto {
     /// `partial_os` | `partial_locked` | `missing` | `too_broad` | `protected` |
-    /// `uninstall_unsupported` | `io` | `exit`.
+    /// `uninstall_unsupported` | `in_use` | `io` | `exit`.
     pub code: &'static str,
     pub detail: Option<String>,
     pub exit_code: Option<i32>,
@@ -527,6 +532,9 @@ impl CauseDto {
             ItemStatus::Skipped {
                 cause: SkipCause::UninstallUnsupported,
             } => ("uninstall_unsupported", None, None),
+            ItemStatus::Skipped {
+                cause: SkipCause::InUse { process },
+            } => ("in_use", Some(process.clone()), None),
             ItemStatus::Skipped {
                 cause: SkipCause::Unsafe(SafetyViolation::TooBroad { target }),
             } => ("too_broad", Some(target.clone()), None),

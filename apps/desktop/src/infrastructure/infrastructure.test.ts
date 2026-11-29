@@ -151,7 +151,7 @@ describe('DemoGateway', () => {
     expect(c.trashedBytes).toBe(paths.reduce((s, i) => s + i.trashedBytes, 0))
     expect(report.trashedBytes).toBe(c.trashedBytes)
     expect((await gateway.previewTier('C')).some((s) => s.disposal === 'trash')).toBe(true)
-    expect(report.blocked.length).toBe(1)
+    expect(report.blocked.length).toBe(2)
     expect(report.exclusions.at(-1)!.reason.en).toBe('excluded in Settings')
   })
 })

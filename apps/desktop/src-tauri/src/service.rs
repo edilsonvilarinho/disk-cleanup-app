@@ -9,8 +9,8 @@ use disk_cleanup_application::{
     effective_exclusions, expand_template, export_plan, protected_paths_guard, ActionRunner,
     CatalogRepository, CatalogRule, ClassificationReport, ClassifyService, ContentHasher,
     DuplicateGroup, DuplicateService, Environment, ExecuteService, ExecutionProgress, FileWalker,
-    OrphanFinder, PathInspector, PlanCodec, ProjectFinder, RuleTarget, ScanProgress, SurveyRequest,
-    SurveyService, VolumeInfo,
+    OrphanFinder, PathInspector, PlanCodec, ProcessProbe, ProjectFinder, RuleTarget, ScanProgress,
+    SurveyRequest, SurveyService, VolumeInfo,
 };
 use disk_cleanup_domain::{
     approve, ApprovedPlan, ByteSize, CleanupReport, Disposal, ExclusionList, ItemResult, LargeFile,
@@ -219,7 +219,7 @@ pub fn classify_projects(
 ) -> Result<ClassificationDto, ErrorDto> {
     let none = UserCustomizationDto::default();
     classify_custom(
-        session, catalog, env, inspector, baseline, extra, projects, None, &none,
+        session, catalog, env, inspector, baseline, extra, projects, None, None, &none,
     )
 }
 
@@ -251,10 +251,12 @@ fn user_rule(dto: &UserRuleDto) -> Result<CatalogRule, ErrorDto> {
             path: path.to_string(),
         },
         watch_env: Vec::new(),
+        processes: Vec::new(),
     })
 }
 
-/// Classificação com projetos, regras próprias e perfis desligados.
+/// Classificação com projetos, regras próprias, perfis desligados, sobras e
+/// programas abertos (`processes`: sem sonda, nada é bloqueado por estar em uso).
 #[allow(clippy::too_many_arguments)]
 pub fn classify_custom(
     session: &Session,
@@ -265,6 +267,7 @@ pub fn classify_custom(
     extra: &[String],
     projects: Option<ProjectSearch<'_>>,
     orphans: Option<&dyn OrphanFinder>,
+    processes: Option<&dyn ProcessProbe>,
     custom: &UserCustomizationDto,
 ) -> Result<ClassificationDto, ErrorDto> {
     let rules: Vec<CatalogRule> = custom
@@ -289,6 +292,9 @@ pub fn classify_custom(
     // Sobras de apps: opt-in nas Configurações (heurística com falsos positivos).
     if let (true, Some(finder)) = (custom.find_orphans, orphans) {
         service = service.with_orphans(finder);
+    }
+    if let Some(probe) = processes {
+        service = service.with_processes(probe);
     }
     let report = service.run(baseline, extra)?;
     let dto = ClassificationDto::from(&report);
@@ -431,6 +437,20 @@ pub fn execute_tier(
     progress: &dyn ExecutionProgress,
     tier: &str,
 ) -> Result<TierRunDto, ErrorDto> {
+    execute_tier_with(session, runner, volumes, guard, progress, None, tier)
+}
+
+/// Como `execute_tier`; com `processes`, pula o item cujo programa abriu depois
+/// da classificação (`skipped` / `in_use`), sem tocar no disco.
+pub fn execute_tier_with(
+    session: &Session,
+    runner: &dyn ActionRunner,
+    volumes: &dyn VolumeInfo,
+    guard: &SafetyGuard,
+    progress: &dyn ExecutionProgress,
+    processes: Option<&dyn ProcessProbe>,
+    tier: &str,
+) -> Result<TierRunDto, ErrorDto> {
     let tier = parse_tier(tier)?;
     let mut state = session.lock();
     let approved = state
@@ -444,7 +464,16 @@ pub fn execute_tier(
         Some(usage) => usage,
         None => volumes.usage(approved.plan().volume())?,
     };
-    let run = ExecuteService::new(runner, volumes, guard, progress).execute(approved, tier)?;
+    let watched = state
+        .classification
+        .as_ref()
+        .map(|c| c.watched_processes.clone())
+        .unwrap_or_default();
+    let mut service = ExecuteService::new(runner, volumes, guard, progress);
+    if let Some(probe) = processes {
+        service = service.with_in_use(probe, &watched);
+    }
+    let run = service.execute(approved, tier)?;
     let dto = TierRunDto::from(&run);
     state.initial = Some(initial);
     state.runs.push(run);

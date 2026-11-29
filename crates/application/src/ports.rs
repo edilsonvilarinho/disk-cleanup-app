@@ -133,6 +133,12 @@ pub trait ActionRunner {
     fn run_command(&self, command: &str) -> Result<CommandOutcome, PortError>;
 }
 
+/// Nomes dos executáveis em execução agora (ex.: `chrome.exe`). Lista vazia
+/// quando a plataforma não informa: aí nada é tratado como em uso.
+pub trait ProcessProbe {
+    fn running(&self) -> Vec<String>;
+}
+
 /// Eventos por item, para a UI acompanhar a execução.
 pub trait ExecutionProgress {
     fn item_started(&self, id: &str);
