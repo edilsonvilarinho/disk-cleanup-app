@@ -155,6 +155,8 @@ fn survey_maps_report_to_camel_case_dto_and_reports_progress() {
     assert_eq!(format!("{progress:?}"), "CallbackProgress");
     let json = serde_json::to_value(&dto).unwrap();
     assert!(json["volume"]["usedPercent"].is_number() && json.get("elapsedMs").is_some());
+    assert!(json["types"].is_array() && json["topFiles"].is_array());
+    assert!(dto.types.iter().all(|t| !t.category.is_empty()));
 
     let bad = SurveyRequestDto {
         depth: 5,

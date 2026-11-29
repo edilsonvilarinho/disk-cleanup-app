@@ -72,6 +72,27 @@ export interface SurveyDto {
   elapsedMs: number
   /** Mapa do volume por espaço alocado; `name` vazio = "outros". */
   tree: TreeNodeDto
+  /** Espaço por tipo de arquivo, do maior para o menor. */
+  types: TypeDto[]
+  /** Maiores arquivos do volume (busca e exportação). */
+  topFiles: FileDto[]
+}
+
+export type FileCategory = 'video' | 'image' | 'audio' | 'disk_image' | 'archive' | 'installer' | 'document' | 'code' | 'system' | 'other'
+
+export interface TypeDto {
+  category: FileCategory
+  bytes: number
+  files: number
+  /** Extensão (`.mp4`), pasta de artefato (`node_modules`) ou vazio (sem extensão). */
+  extensions: { name: string; bytes: number }[]
+}
+
+export interface FileDto {
+  path: string
+  bytes: number
+  /** Segundos Unix, quando o sistema informa. */
+  modified: number | null
 }
 
 export interface TreeNodeDto {

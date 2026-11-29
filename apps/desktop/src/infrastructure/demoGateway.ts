@@ -13,6 +13,8 @@ import type {
   ErrorDto,
   RuleCheckDto,
   ExclusionDto,
+  FileDto,
+  TypeDto,
   ExecutionEventDto,
   ItemResultDto,
   PlanDto,
@@ -104,6 +106,29 @@ const PROJECTS: CandidateDto[] = [
   project('ml-notebook', '.venv', 3.4, 131, text('recriar o ambiente (pip/uv) antes de usar', 'recreate the environment (pip/uv) before use')),
   project('loja-vue', 'node_modules', 1.9, 412, text('npm/pnpm/yarn install recria', 'npm/pnpm/yarn install recreates it')),
   project('site-pessoal', 'node_modules', 0.6, 12, text('npm/pnpm/yarn install recria', 'npm/pnpm/yarn install recreates it')),
+]
+
+const DEMO_TYPES: TypeDto[] = [
+  { category: 'system', bytes: gb(213.3), files: 410_000, extensions: [{ name: '.dll', bytes: gb(61) }, { name: '.sys', bytes: gb(38.7) }, { name: '.exe', bytes: gb(22.4) }] },
+  { category: 'video', bytes: gb(58.2), files: 340, extensions: [{ name: '.mp4', bytes: gb(41) }, { name: '.mkv', bytes: gb(12.3) }, { name: '.mov', bytes: gb(4.9) }] },
+  { category: 'disk_image', bytes: gb(44.7), files: 6, extensions: [{ name: '.vhdx', bytes: gb(30.1) }, { name: '.iso', bytes: gb(14.6) }] },
+  { category: 'code', bytes: gb(39.4), files: 620_000, extensions: [{ name: 'node_modules', bytes: gb(18.2) }, { name: 'target', bytes: gb(14.9) }, { name: '.venv', bytes: gb(6.3) }] },
+  { category: 'image', bytes: gb(21.8), files: 18_204, extensions: [{ name: '.jpg', bytes: gb(11.2) }, { name: '.png', bytes: gb(6.1) }, { name: '.nef', bytes: gb(4.5) }] },
+  { category: 'archive', bytes: gb(18.9), files: 412, extensions: [{ name: '.zip', bytes: gb(12.4) }, { name: '.7z', bytes: gb(4.2) }, { name: '.tar', bytes: gb(2.3) }] },
+  { category: 'document', bytes: gb(6.1), files: 3_920, extensions: [{ name: '.pdf', bytes: gb(4.4) }, { name: '.docx', bytes: gb(1.2) }] },
+  { category: 'other', bytes: gb(45.2), files: 210_000, extensions: [{ name: '', bytes: gb(22.4) }, { name: '.bin', bytes: gb(9.8) }] },
+]
+
+const NOW_SECS = 1_795_000_000
+const DEMO_TOP_FILES: FileDto[] = [
+  { path: '%LOCALAPPDATA%\\Docker\\wsl\\disk\\docker_data.vhdx', bytes: gb(64), modified: NOW_SECS },
+  { path: '%USERPROFILE%\\Downloads\\Win11_24H2_x64.iso', bytes: gb(5.8), modified: NOW_SECS - 150 * 86_400 },
+  { path: '%USERPROFILE%\\Downloads\\ubuntu-22.04.4-desktop-amd64.iso', bytes: gb(4.9), modified: NOW_SECS - 420 * 86_400 },
+  { path: '%USERPROFILE%\\Videos\\gravacao-reuniao-2025-03.mp4', bytes: gb(3.6), modified: NOW_SECS - 240 * 86_400 },
+  { path: '%USERPROFILE%\\Downloads\\VisualStudioSetup-offline.zip', bytes: gb(2.9), modified: NOW_SECS - 730 * 86_400 },
+  { path: 'D:\\backups\\backup-celular-2024.tar', bytes: gb(2.2), modified: NOW_SECS - 330 * 86_400 },
+  { path: '%USERPROFILE%\\Desktop\\fotos-viagem-2024.zip', bytes: gb(1.7), modified: NOW_SECS - 120 * 86_400 },
+  { path: '%USERPROFILE%\\Videos\\cursos\\aula-rust-04.mp4', bytes: gb(1.2), modified: NOW_SECS - 31 * 86_400 },
 ]
 
 const DEMO_DUPLICATES = [
@@ -256,6 +281,8 @@ export class DemoGateway implements DiskCleanupGateway {
       unattributedBytes: gb(56.4),
       elapsedMs: this.delayMs * SCAN_STEPS.length,
       tree: DEMO_TREE,
+      types: DEMO_TYPES,
+      topFiles: DEMO_TOP_FILES,
     }
   }
 

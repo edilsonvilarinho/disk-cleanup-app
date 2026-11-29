@@ -6,6 +6,10 @@ import { useSurveyStore } from '../../application/stores/survey'
 import { useSystemStore } from '../../application/stores/system'
 import type { Health, UsageEntryDto } from '../../domain/models'
 import { clock, currentRate, pushSample, rates, sparkPath, type ProgressSample } from '../../domain/progress'
+import { useExportStore } from '../../application/stores/export'
+import { barWidth } from '../../domain/format'
+import { exportRows, searchFiles, toCsv, toJson, type ExportContent } from '../../domain/surveyData'
+import AppIcon from '../components/AppIcon.vue'
 import BarList from '../components/BarList.vue'
 import KpiCard from '../components/KpiCard.vue'
 import TreeMap from '../components/TreeMap.vue'
@@ -63,6 +67,43 @@ const elapsed = computed(() => clock(now.value - startedAt.value))
 const rate = computed(() => Math.round(currentRate(samples.value)))
 const spark = computed(() => sparkPath(rates(samples.value), 400, 44))
 
+/** Mapa, espaço por tipo ou busca: o mesmo cartão, sem varrer de novo. */
+const VIEWS = ['map', 'types', 'search'] as const
+const view = ref<(typeof VIEWS)[number]>('map')
+const maxType = computed(() => Math.max(0, ...(report.value?.types ?? []).map((x) => x.bytes)))
+const PAGE = 10
+const query = ref('')
+const minGb = ref(0)
+const minAge = ref(0)
+const shown = ref(PAGE)
+const found = computed(() =>
+  searchFiles(report.value?.topFiles ?? [], { query: query.value, minBytes: minGb.value * 1024 ** 3, minAgeDays: minAge.value }, Math.floor(Date.now() / 1000)),
+)
+watch([query, minGb, minAge], () => (shown.value = PAGE))
+
+/** Exportar a varredura: CSV (Excel pt-BR) ou JSON, gravado pelo "Salvar como". */
+const exporter = useExportStore()
+const CONTENTS: ExportContent[] = ['level1', 'level2', 'files']
+const exportOpen = ref(false)
+const exportFormat = ref<'csv' | 'json'>('csv')
+const exportContent = ref<ExportContent>('level2')
+const rowsFor = (c: ExportContent) => (report.value ? exportRows(report.value, c, system.info?.volumeRoot ?? '') : [])
+function openExport() {
+  exporter.reset()
+  exportOpen.value = true
+}
+async function saveExport() {
+  const rows = rowsFor(exportContent.value)
+  const root = system.info?.volumeRoot ?? ''
+  const day = new Date().toISOString().slice(0, 10)
+  const name = `varredura-${root.replace(/[^A-Za-z0-9]/g, '') || 'volume'}-${day}.${exportFormat.value}`
+  const content =
+    exportFormat.value === 'csv'
+      ? toCsv(rows, [t('survey.export.header.path'), t('survey.export.header.bytes'), t('survey.export.header.modified')])
+      : toJson(rows, { volume: root, scannedAt: new Date().toISOString() })
+  await exporter.saveText(exportFormat.value, content, name)
+}
+
 function start() {
   if (!system.info) return
   void survey.run({ volumeRoot: system.info.volumeRoot, profile: system.info.profile, depth: depth.value })
@@ -82,6 +123,9 @@ function start() {
           <option :value="1">{{ t('survey.depth1') }}</option>
         </select>
       </label>
+      <button v-if="report" type="button" class="btn" data-test="export-survey" :disabled="survey.status === 'running'" @click="openExport">
+        <AppIcon name="download" :size="15" />{{ t('survey.export.open') }}
+      </button>
       <button
         type="button"
         class="btn"
@@ -174,8 +218,56 @@ function start() {
     </div>
 
     <section v-if="report.tree" class="card" data-test="volume-map">
-      <div class="card-head"><h2>{{ t('survey.map') }}</h2><span class="small muted">{{ t('survey.mapHint') }}</span></div>
-      <TreeMap :tree="report.tree" />
+      <div class="card-head">
+        <h2>{{ t(`survey.explorer.${view}`) }}</h2>
+        <fieldset class="seg-ctl" :aria-label="t('survey.explorer.label')" data-test="explorer">
+          <label v-for="v in VIEWS" :key="v"><input v-model="view" class="sr-only" type="radio" name="explorer" :value="v" :data-test="`view-${v}`" />{{ t(`survey.explorer.tab.${v}`) }}</label>
+        </fieldset>
+      </div>
+      <template v-if="view === 'map'">
+        <span class="small muted">{{ t('survey.mapHint') }}</span>
+        <TreeMap :tree="report.tree" />
+      </template>
+      <div v-else-if="view === 'types'" class="barlist" data-test="types">
+        <div v-for="tp in report.types" :key="tp.category" class="stack-sm" data-test="type-row">
+          <div class="bar-row">
+            <span class="name" style="font-family: inherit">{{ t(`fileType.${tp.category}`) }}</span>
+            <div class="track" role="img" :aria-label="`${t(`fileType.${tp.category}`)}: ${gb(tp.bytes)}`"><span :style="{ width: barWidth(tp.bytes, maxType) }" /></div>
+            <span class="num">{{ num(tp.bytes) }}</span>
+          </div>
+          <span class="small muted">
+            {{ t('survey.typeFiles', { n: count(tp.files) }) }}<template v-for="e in tp.extensions" :key="e.name"> · <span class="mono">{{ e.name || t('survey.noExtension') }}</span> {{ gb(e.bytes) }}</template>
+          </span>
+        </div>
+      </div>
+      <div v-else class="stack-sm" data-test="search">
+        <div class="field" style="flex-wrap: wrap">
+          <input v-model="query" class="select" style="flex: 2 1 220px; min-width: 0" type="search" data-test="search-query" :placeholder="t('survey.search.placeholder')" :aria-label="t('survey.search.placeholder')" />
+          <select v-model.number="minGb" class="select" data-test="search-size" :aria-label="t('survey.search.size')">
+            <option :value="0">{{ t('survey.search.anySize') }}</option>
+            <option v-for="g in [1, 2, 5]" :key="g" :value="g">{{ t('survey.search.minSize', { n: g }) }}</option>
+          </select>
+          <select v-model.number="minAge" class="select" data-test="search-age" :aria-label="t('survey.search.age')">
+            <option :value="0">{{ t('survey.search.anyAge') }}</option>
+            <option v-for="d in [90, 180, 365]" :key="d" :value="d">{{ t('survey.search.minAge', { n: d }) }}</option>
+          </select>
+        </div>
+        <p v-if="!found.length" class="small muted" data-test="search-empty">{{ t('survey.search.empty') }}</p>
+        <div v-else class="table-wrap">
+          <table>
+            <thead><tr><th scope="col">{{ t('survey.search.file') }}</th><th scope="col" class="num">GB</th><th scope="col">{{ t('survey.search.modified') }}</th></tr></thead>
+            <tbody>
+              <tr v-for="f in found.slice(0, shown)" :key="f.path" data-test="search-row">
+                <td>{{ f.path.split(/[\\/]/).pop() }}<span class="path">{{ f.path }}</span></td>
+                <td class="num">{{ num(f.bytes) }}</td>
+                <td class="small">{{ f.modified === null ? '—' : date(new Date(f.modified * 1000).toISOString(), false) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <button v-if="found.length > shown" type="button" class="fold-btn" style="margin: 0" data-test="search-more" @click="shown += PAGE">{{ t('survey.search.more', { n: Math.min(PAGE, found.length - shown) }) }}</button>
+        <span class="small muted">{{ t('survey.search.scope', { n: count(report.topFiles.length) }) }}</span>
+      </div>
     </section>
 
     <section v-if="report.cloud.length" class="card" data-test="cloud">
@@ -205,4 +297,33 @@ function start() {
 
     <p class="small muted">{{ t('survey.footer') }}</p>
   </template>
+  <Transition name="drawer">
+    <div v-if="exportOpen && report" class="drawer-wrap" data-test="export-drawer">
+      <div class="drawer-scrim" @click="exportOpen = false" />
+      <aside class="drawer" role="dialog" aria-modal="true" :aria-label="t('survey.export.title')">
+        <div class="card-head">
+          <h2>{{ t('survey.export.title') }}</h2>
+          <button type="button" class="btn" data-test="export-close" :aria-label="t('survey.export.close')" @click="exportOpen = false">×</button>
+        </div>
+        <fieldset class="seg-ctl" :aria-label="t('survey.export.format')">
+          <label v-for="f in ['csv', 'json'] as const" :key="f"><input v-model="exportFormat" class="sr-only" type="radio" name="export-format" :value="f" :data-test="`export-${f}`" />{{ f.toUpperCase() }}</label>
+        </fieldset>
+        <div class="decision">
+          <fieldset>
+            <legend>{{ t('survey.export.content') }}</legend>
+            <label v-for="c in CONTENTS" :key="c" class="option">
+              <input v-model="exportContent" type="radio" name="export-content" :value="c" :data-test="`export-${c}`" />
+              <span class="gi-name"><strong>{{ t(`survey.export.${c}`) }}</strong><span class="small muted">{{ t('survey.export.rows', { n: count(rowsFor(c).length) }) }}</span></span>
+            </label>
+          </fieldset>
+        </div>
+        <p class="small warn-line"><AppIcon name="warn" :size="13" />{{ t('survey.export.privacy') }}</p>
+        <button type="button" class="btn btn-primary btn-lg" data-test="export-save" :disabled="exporter.busy || !rowsFor(exportContent).length" @click="saveExport">
+          {{ t('survey.export.save', { format: exportFormat.toUpperCase() }) }}
+        </button>
+        <p v-if="exporter.status === 'saved'" class="small ok" role="status" data-test="export-saved">{{ t('survey.export.saved', { path: exporter.savedPath ?? '' }) }}</p>
+        <p v-else-if="exporter.status === 'error' && exporter.error" class="small err" role="alert">{{ err(exporter.error) }}</p>
+      </aside>
+    </div>
+  </Transition>
 </template>

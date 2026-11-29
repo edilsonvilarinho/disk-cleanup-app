@@ -66,4 +66,30 @@ describe('export store', () => {
     expect(slow.exporter.print).toHaveBeenCalledTimes(1)
     expect(slow.exporter.renderPng).not.toHaveBeenCalled()
   })
+
+  it('texto: grava, cancela, falha e não reinicia nem troca o estado durante outra exportação', async () => {
+    const saving = setup({ saveText: vi.fn(async () => 'C:\v.csv') })
+    await saving.store.saveText('csv', 'a', 'v.csv')
+    expect([saving.store.status, saving.store.savedPath]).toEqual(['saved', 'C:\v.csv'])
+    saving.store.reset()
+    expect([saving.store.status, saving.store.savedPath]).toEqual(['idle', null])
+
+    const cancelled = setup()
+    await cancelled.store.saveText('json', '{}', 'c.json')
+    expect(cancelled.store.status).toBe('cancelled')
+
+    const failing = setup({ saveText: vi.fn(async () => Promise.reject({ code: 'export_invalid', params: {} })) })
+    await failing.store.saveText('json', '{', 'c.json')
+    expect(failing.store.status).toBe('error')
+
+    let release: () => void = () => {}
+    const slow = setup({ print: vi.fn(() => new Promise<void>((r) => (release = r))) })
+    const first = slow.store.print()
+    await slow.store.saveText('csv', 'a', 'v.csv')
+    slow.store.reset()
+    expect(slow.store.status).toBe('busy')
+    release()
+    await first
+    expect(slow.exporter.saveText).not.toHaveBeenCalled()
+  })
 })

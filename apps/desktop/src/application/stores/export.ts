@@ -36,6 +36,25 @@ export const useExportStore = defineStore('export', {
         this.fail(e)
       }
     },
+    /** CSV/JSON pelo "Salvar como"; `null` = cancelou. */
+    async saveText(format: 'json' | 'csv', content: string, fileName: string) {
+      if (this.busy) return
+      this.status = 'busy'
+      this.error = null
+      this.savedPath = null
+      try {
+        this.savedPath = await this.exporter.saveText(format, content, fileName)
+        this.status = this.savedPath ? 'saved' : 'cancelled'
+      } catch (e) {
+        this.fail(e)
+      }
+    },
+    reset() {
+      if (this.busy) return
+      this.status = 'idle'
+      this.savedPath = null
+      this.error = null
+    },
     async savePng(request: PngRequest) {
       if (this.busy) return
       this.status = 'busy'

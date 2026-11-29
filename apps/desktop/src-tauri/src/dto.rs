@@ -251,6 +251,37 @@ pub struct SurveyDto {
     pub elapsed_ms: u64,
     /// Mapa do volume (treemap); `name` vazio = "outros".
     pub tree: TreeNodeDto,
+    /// Espaço por tipo de arquivo, do maior para o menor.
+    pub types: Vec<TypeDto>,
+    /// Maiores arquivos do volume (busca e exportação).
+    pub top_files: Vec<FileDto>,
+}
+
+/// Espaço de um tipo de arquivo: `category` é código estável (`video`, `code`...).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TypeDto {
+    pub category: &'static str,
+    pub bytes: u64,
+    pub files: u64,
+    /// Extensão (`.mp4`), pasta de artefato (`node_modules`) ou vazio (sem extensão).
+    pub extensions: Vec<ExtensionDto>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExtensionDto {
+    pub name: String,
+    pub bytes: u64,
+}
+
+/// Arquivo da varredura; `modified` em segundos Unix.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileDto {
+    pub path: String,
+    pub bytes: u64,
+    pub modified: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -278,6 +309,32 @@ impl SurveyDto {
             children: entries(&report.children),
             profile: entries(&report.profile),
             cloud: entries(&report.cloud),
+            types: report
+                .types
+                .iter()
+                .map(|t| TypeDto {
+                    category: t.category.code(),
+                    bytes: t.bytes.bytes(),
+                    files: t.files,
+                    extensions: t
+                        .extensions
+                        .iter()
+                        .map(|(name, size)| ExtensionDto {
+                            name: name.clone(),
+                            bytes: size.bytes(),
+                        })
+                        .collect(),
+                })
+                .collect(),
+            top_files: report
+                .top_files
+                .iter()
+                .map(|f| FileDto {
+                    path: f.path.clone(),
+                    bytes: f.size.bytes(),
+                    modified: f.modified,
+                })
+                .collect(),
             files: report.files,
             unreadable: report.unreadable,
             unattributed_bytes: report.unattributed.bytes(),
