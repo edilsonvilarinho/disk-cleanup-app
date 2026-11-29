@@ -27,6 +27,7 @@ const attention = ref<'tiers' | 'ack' | null>(null)
 const ackInput = ref<HTMLInputElement | null>(null)
 
 const ready = computed(() => classification.status === 'done' && system.info !== null)
+const windows = computed(() => system.info?.os === 'windows')
 const items = computed(() => classification.candidates.filter((c) => classification.selected.includes(c.id) && !c.blocked))
 const groups = computed(() =>
   (planStore.plan?.tiers ?? []).map((pt) => {
@@ -52,6 +53,23 @@ const allOpen = computed(() => groups.value.length > 0 && groups.value.every((g)
 const missing = computed(() => (planStore.approvedTiers.length === 0 ? t('plan.missingTier') : t('plan.missingAck')))
 
 const itemsLabel = (n: number) => (n === 1 ? t('common.item', { n }) : t('common.items', { n }))
+
+/** Resultado simulado por item e o resumo (rodaria × pularia). */
+const simById = computed(() => new Map((planStore.simulation ?? []).map((s) => [s.id, s])))
+const simCounts = computed(() => {
+  const all = planStore.simulation ?? []
+  const skip = all.filter((s) => s.outcome === 'skip').length
+  return { run: all.length - skip, skip }
+})
+function simText(id: string): string {
+  const s = simById.value.get(id)
+  if (!s) return ''
+  if (s.outcome === 'skip') {
+    const cause = s.cause ? t(`cause.${s.cause.code}`, { detail: s.cause.detail ?? '', exitCode: s.cause.exitCode ?? '?' }) : ''
+    return t('sim.skip', { cause })
+  }
+  return t(`sim.${s.outcome}`, { size: gb(s.nowBytes ?? s.estimatedBytes) })
+}
 
 onMounted(() => {
   if (ready.value) void planStore.build(volumeLabel(system.info!.volumeRoot), [...classification.selected])
@@ -193,8 +211,15 @@ async function copy(text: string) {
             </div>
           </div>
         </div>
+        <div v-if="windows" class="ap-step" data-test="protection">
+          <span class="label-caps"><span class="ap-n">{{ running.length ? 3 : 2 }}</span>{{ t('plan.protection') }}</span>
+          <label class="field" style="gap: 10px; cursor: pointer">
+            <span class="switch"><input type="checkbox" data-test="restore-point-toggle" :checked="planStore.restorePoint" @change="planStore.setRestorePoint(($event.target as HTMLInputElement).checked)" /><i /></span>
+            <span>{{ t('plan.restorePoint') }} <span class="small warn">· {{ t('plan.restorePointAdmin') }}</span></span>
+          </label>
+        </div>
         <div class="ap-step">
-          <span class="label-caps"><span class="ap-n">{{ running.length ? 3 : 2 }}</span>{{ t('plan.confirm') }}</span>
+          <span class="label-caps"><span class="ap-n">{{ (running.length ? 3 : 2) + (windows ? 1 : 0) }}</span>{{ t('plan.confirm') }}</span>
           <label class="ack" :class="{ on: planStore.acknowledged, attn: attention === 'ack' }">
             <input ref="ackInput" type="checkbox" data-test="ack" :checked="planStore.acknowledged" @change="onAck" />
             <span>{{ t('plan.ack') }}</span>
@@ -204,6 +229,15 @@ async function copy(text: string) {
         <p v-else class="small ok" data-test="approve-ready">{{ t('plan.ready') }}</p>
         <p v-if="planStore.approveError" class="small err" role="alert" data-test="approve-error">{{ err(planStore.approveError) }}</p>
         <p class="small muted">{{ t('plan.approvalHint') }}</p>
+        <!-- Simular fica colado na aprovação: mesmo destino, nenhuma remoção. -->
+        <div class="row" style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px">
+          <button type="button" class="btn" data-test="simulate" :disabled="planStore.simulating || !running.length" @click="planStore.simulate()">
+            <span v-if="planStore.simulating" class="spin-ring" aria-hidden="true" />
+            {{ planStore.simulating ? t('plan.simulating') : planStore.simulation ? t('plan.simulateAgain') : t('plan.simulate') }}
+          </button>
+          <span class="small muted">{{ t('plan.simulateHint') }}</span>
+        </div>
+        <p v-if="planStore.simError" class="small err" role="alert" data-test="sim-error">{{ err(planStore.simError) }}</p>
       </div>
     </section>
 
@@ -211,7 +245,11 @@ async function copy(text: string) {
       <div class="card-head">
         <h2>{{ t('plan.byTier') }}</h2>
         <div class="actions">
-          <span class="small muted">{{ t('plan.order') }}</span>
+          <span v-if="planStore.simulation" class="small" data-test="sim-summary">
+            {{ t(simCounts.run === 1 ? 'plan.simRunOne' : 'plan.simRun', { n: simCounts.run }) }} ·
+            {{ t(simCounts.skip === 1 ? 'plan.simSkipOne' : 'plan.simSkip', { n: simCounts.skip }) }}
+          </span>
+          <span v-else class="small muted">{{ t('plan.order') }}</span>
           <button type="button" class="btn" data-test="toggle-groups" @click="toggleAll">{{ allOpen ? t('plan.collapseAll') : t('plan.expandAll') }}</button>
         </div>
       </div>
@@ -231,9 +269,10 @@ async function copy(text: string) {
             <div>
               <ul class="grp-items">
                 <li v-for="c in g.items" :key="c.id">
-                  <span class="gi-name">{{ txt(c.label) }}<span class="gi-path">{{ c.target }}</span></span>
+                  <span class="gi-name">{{ txt(c.label) }}<span class="gi-path">{{ c.kind === 'trash' ? t('classify.trashOlder', { n: c.target }) : c.target }}</span></span>
                   <span class="mono small muted">{{ c.kind }}</span>
-                  <span class="small muted">{{ t(`risk.${c.risk}`) }}</span>
+                  <span v-if="simById.has(c.id)" class="small" :class="simById.get(c.id)!.outcome === 'skip' ? 'warn' : 'ok'" data-test="sim-outcome">{{ simText(c.id) }}</span>
+                  <span v-else class="small muted">{{ t(`risk.${c.risk}`) }}</span>
                   <span class="num">{{ num(c.sizeBytes) }}</span>
                 </li>
               </ul>

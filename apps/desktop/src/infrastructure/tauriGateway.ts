@@ -10,6 +10,12 @@ import type {
   ExecutionEventDto,
   PlanDto,
   ReportDto,
+  RestoreDto,
+  SimulationDto,
+  SpaceItemDto,
+  TidyDto,
+  RestorePointDto,
+  MountedVolumeDto,
   ScanProgressDto,
   StepDto,
   SurveyDto,
@@ -42,12 +48,16 @@ export class TauriGateway implements DiskCleanupGateway {
   }
 
   classify(request: ClassifyRequest): Promise<ClassificationDto> {
-    const { extraExclusions, projectRoots, userRules, disabledProfiles, findOrphans } = request
+    const { extraExclusions, projectRoots, userRules, disabledProfiles, findOrphans, trashMinAgeDays } = request
     return this.call<ClassificationDto>('classify', {
       extraExclusions,
       projectRoots,
-      customization: { userRules, disabledProfiles, findOrphans },
+      customization: { userRules, disabledProfiles, findOrphans, trashMinAgeDays },
     })
+  }
+
+  findTidy(): Promise<TidyDto> {
+    return this.call<TidyDto>('find_tidy')
   }
 
   findDuplicates(): Promise<DuplicatesDto> {
@@ -66,6 +76,10 @@ export class TauriGateway implements DiskCleanupGateway {
     return this.call<ApprovalDto>('approve_plan', { tiers, disposals, acknowledged })
   }
 
+  simulatePlan(disposals: Partial<Record<Tier, Disposal>>): Promise<SimulationDto[]> {
+    return this.call<SimulationDto[]>('simulate_plan', { disposals })
+  }
+
   previewTier(tier: Tier): Promise<StepDto[]> {
     return this.call<StepDto[]>('preview_tier', { tier })
   }
@@ -81,5 +95,21 @@ export class TauriGateway implements DiskCleanupGateway {
 
   report(): Promise<ReportDto> {
     return this.call<ReportDto>('report')
+  }
+
+  listVolumes(): Promise<MountedVolumeDto[]> {
+    return this.call<MountedVolumeDto[]>('list_volumes')
+  }
+
+  createRestorePoint(): Promise<RestorePointDto> {
+    return this.call<RestorePointDto>('create_restore_point')
+  }
+
+  systemSpace(): Promise<SpaceItemDto[]> {
+    return this.call<SpaceItemDto[]>('system_space')
+  }
+
+  restoreFromTrash(ids: string[]): Promise<RestoreDto[]> {
+    return this.call<RestoreDto[]>('restore_from_trash', { ids })
   }
 }

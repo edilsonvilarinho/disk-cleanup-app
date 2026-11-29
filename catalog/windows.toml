@@ -136,6 +136,29 @@ tier = "A"
 risk = "none"
 kind = "path"
 path = '%APPDATA%\Code\CachedData'
+processes = ["Code.exe"]
+
+[[rule]]
+id = "vscode-cache"
+label = "VS Code — Cache"
+tier = "A"
+risk = "none"
+note = "o VS Code recria"
+note_en = "o VS Code recreates it"
+kind = "path"
+path = '%APPDATA%\Code\Cache'
+processes = ["Code.exe"]
+
+[[rule]]
+id = "vscode-code-cache"
+label = "VS Code — Code Cache"
+tier = "A"
+risk = "none"
+note = "o VS Code recria"
+note_en = "o VS Code recreates it"
+kind = "path"
+path = '%APPDATA%\Code\Code Cache'
+processes = ["Code.exe"]
 
 [[rule]]
 id = "chrome-ondevice-model"
@@ -147,6 +170,7 @@ note = "re-baixado pelo Chrome"
 note_en = "downloaded again by Chrome"
 kind = "path"
 path = '%LOCALAPPDATA%\Google\Chrome\User Data\OptGuideOnDeviceModel'
+processes = ["chrome.exe"]
 
 [[rule]]
 id = "chrome-shader-cache"
@@ -155,6 +179,84 @@ tier = "A"
 risk = "none"
 kind = "path"
 path = '%LOCALAPPDATA%\Google\Chrome\User Data\ShaderCache'
+processes = ["chrome.exe"]
+
+[[rule]]
+id = "chrome-cache"
+label = "Chrome — Cache"
+tier = "A"
+risk = "none"
+note = "só o perfil Default; o navegador recria"
+note_en = "Default profile only; the browser recreates it"
+kind = "path"
+path = '%LOCALAPPDATA%\Google\Chrome\User Data\Default\Cache'
+processes = ["chrome.exe"]
+
+[[rule]]
+id = "chrome-code-cache"
+label = "Chrome — Code Cache"
+tier = "A"
+risk = "none"
+note = "só o perfil Default; o navegador recria"
+note_en = "Default profile only; the browser recreates it"
+kind = "path"
+path = '%LOCALAPPDATA%\Google\Chrome\User Data\Default\Code Cache'
+processes = ["chrome.exe"]
+
+[[rule]]
+id = "chrome-gpu-cache"
+label = "Chrome — GPUCache"
+tier = "A"
+risk = "none"
+note = "só o perfil Default; o navegador recria"
+note_en = "Default profile only; the browser recreates it"
+kind = "path"
+path = '%LOCALAPPDATA%\Google\Chrome\User Data\Default\GPUCache'
+processes = ["chrome.exe"]
+
+[[rule]]
+id = "chrome-grshader-cache"
+label = "Chrome — GrShaderCache"
+tier = "A"
+risk = "none"
+note = "o Chrome recria"
+note_en = "o Chrome recreates it"
+kind = "path"
+path = '%LOCALAPPDATA%\Google\Chrome\User Data\GrShaderCache'
+processes = ["chrome.exe"]
+
+[[rule]]
+id = "edge-cache"
+label = "Edge — Cache"
+tier = "A"
+risk = "none"
+note = "só o perfil Default; o navegador recria"
+note_en = "Default profile only; the browser recreates it"
+kind = "path"
+path = '%LOCALAPPDATA%\Microsoft\Edge\User Data\Default\Cache'
+processes = ["msedge.exe"]
+
+[[rule]]
+id = "edge-code-cache"
+label = "Edge — Code Cache"
+tier = "A"
+risk = "none"
+note = "só o perfil Default; o navegador recria"
+note_en = "Default profile only; the browser recreates it"
+kind = "path"
+path = '%LOCALAPPDATA%\Microsoft\Edge\User Data\Default\Code Cache'
+processes = ["msedge.exe"]
+
+[[rule]]
+id = "edge-gpu-cache"
+label = "Edge — GPUCache"
+tier = "A"
+risk = "none"
+note = "só o perfil Default; o navegador recria"
+note_en = "Default profile only; the browser recreates it"
+kind = "path"
+path = '%LOCALAPPDATA%\Microsoft\Edge\User Data\Default\GPUCache'
+processes = ["msedge.exe"]
 
 [[rule]]
 id = "nvidia-dxcache"
@@ -241,6 +343,7 @@ tier = "A"
 risk = "none"
 kind = "path"
 path = '%APPDATA%\discord\Cache'
+processes = ["Discord.exe"]
 
 [[rule]]
 id = "discord-code-cache"
@@ -249,6 +352,29 @@ tier = "A"
 risk = "none"
 kind = "path"
 path = '%APPDATA%\discord\Code Cache'
+processes = ["Discord.exe"]
+
+[[rule]]
+id = "discord-gpu-cache"
+label = "Discord — GPUCache"
+tier = "A"
+risk = "none"
+note = "o Discord recria"
+note_en = "o Discord recreates it"
+kind = "path"
+path = '%APPDATA%\discord\GPUCache'
+processes = ["Discord.exe"]
+
+[[rule]]
+id = "steam-htmlcache"
+label = "Steam — htmlcache"
+tier = "A"
+risk = "none"
+note = "cache do navegador embutido da Steam"
+note_en = "Steam's built-in browser cache"
+kind = "path"
+path = '%LOCALAPPDATA%\Steam\htmlcache'
+processes = ["steam.exe", "steamwebhelper.exe"]
 
 [[rule]]
 id = "onedrive-temp"
@@ -259,6 +385,17 @@ kind = "path"
 path = '%SystemDrive%\OneDriveTemp'
 
 # ------------------------------------------------------------------ tier C
+
+[[rule]]
+id = "dart-pub-cache"
+label = "Dart/Flutter — pub cache"
+tier = "C"
+risk = "redownload"
+note = "flutter pub get baixa de novo os pacotes de cada projeto"
+note_en = "flutter pub get downloads each project's packages again"
+kind = "path"
+path = '%LOCALAPPDATA%\Pub\Cache'
+processes = ["dart.exe"]
 
 [[rule]]
 id = "gradle-caches"
@@ -388,3 +525,19 @@ markers = ["*.csproj", "*.fsproj", "*.sln"]
 artifacts = ["bin", "obj"]
 note = "dotnet build recria"
 note_en = "dotnet build recreates it"
+
+[[project]]
+id = "flutter"
+label = "Flutter/Dart"
+markers = ["pubspec.yaml"]
+artifacts = [".dart_tool", "build"]
+note = "flutter pub get / flutter build recria"
+note_en = "flutter pub get / flutter build recreates it"
+
+[[project]]
+id = "cocoapods"
+label = "CocoaPods"
+markers = ["Podfile"]
+artifacts = ["Pods"]
+note = "pod install recria"
+note_en = "pod install recreates it"

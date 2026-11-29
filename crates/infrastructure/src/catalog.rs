@@ -140,6 +140,8 @@ struct RuleModel {
     measure: Option<String>,
     #[serde(default)]
     watch_env: Vec<String>,
+    #[serde(default)]
+    processes: Vec<String>,
 }
 
 /// Texto do catálogo: `*_en` ausente repete o português (nomes próprios).
@@ -190,6 +192,12 @@ impl RuleModel {
             risk,
             target,
             watch_env: self.watch_env,
+            processes: self
+                .processes
+                .into_iter()
+                .map(|p| p.trim().to_string())
+                .filter(|p| !p.is_empty())
+                .collect(),
         })
     }
 }

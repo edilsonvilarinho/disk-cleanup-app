@@ -55,6 +55,15 @@ export const survey: SurveyDto = {
   unreadable: 12,
   unattributedBytes: 56.4 * GIB,
   elapsedMs: 222_000,
+  types: [
+    { category: 'video', bytes: 58.2 * GIB, files: 120, extensions: [{ name: '.mp4', bytes: 41 * GIB }, { name: '.mkv', bytes: 17.2 * GIB }] },
+    { category: 'code', bytes: 39.4 * GIB, files: 900_000, extensions: [{ name: 'node_modules', bytes: 18.2 * GIB }] },
+    { category: 'other', bytes: 2 * GIB, files: 10, extensions: [{ name: '', bytes: 2 * GIB }] },
+  ],
+  topFiles: [
+    { path: 'C:\\Users\\u\\Downloads\\Win11_24H2_x64.iso', bytes: 5.8 * GIB, modified: 1_780_000_000 },
+    { path: 'C:\\Users\\u\\Videos\\aula.mp4', bytes: 1.2 * GIB, modified: null },
+  ],
   tree: {
     name: 'C:\\',
     bytes: 451.5 * GIB,

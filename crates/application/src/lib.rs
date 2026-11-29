@@ -8,8 +8,10 @@ mod error;
 mod execute;
 mod plan;
 mod ports;
+mod simulate;
 mod survey;
 mod template;
+mod trash;
 
 pub use catalog::{Catalog, CatalogExclusion, CatalogRule, ProjectProfile, RuleTarget};
 pub use classify::{
@@ -24,8 +26,11 @@ pub use execute::{protected_paths_guard, ExecuteService, PlannedStep};
 pub use plan::export_plan;
 pub use ports::{
     ActionRunner, CatalogRepository, CommandOutcome, Environment, ExecutionProgress, FileRecord,
-    FileWalker, FolderInfo, FoundArtifact, OrphanFinder, PathInspector, PlanCodec, PortError,
-    ProjectFinder, RemovalOutcome, ScanProgress, VolumeInfo, WalkStats,
+    FileWalker, FolderInfo, FoundArtifact, MountedVolume, OrphanFinder, PathInspector, PlanCodec,
+    PortError, ProcessProbe, ProjectFinder, RemovalOutcome, ScanProgress, SpaceItem, SpaceKind,
+    SystemSpace, TidyFinder, TidyItem, TidyKind, TrashBin, TrashEntry, VolumeInfo, WalkStats,
 };
+pub use simulate::{SimOutcome, SimulatedStep, Simulation};
 pub use survey::{SurveyReport, SurveyRequest, SurveyService};
 pub use template::expand_template;
+pub use trash::{old_entries, restore_from_trash, RestoreStatus, TrashInfo};

@@ -3,7 +3,7 @@ import { createPinia } from 'pinia'
 import { describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent } from 'vue'
 import { createMemoryHistory } from 'vue-router'
-import type { DiskCleanupGateway } from '../application/gateway'
+import type { ClassifyRequest, DiskCleanupGateway } from '../application/gateway'
 import { backgroundPlugin, type BackgroundPort } from '../application/background'
 import { exporterPlugin, type ReportExporter } from '../application/exporter'
 import { gatewayPlugin } from '../application/gatewayPlugin'
@@ -18,7 +18,7 @@ import { updaterPlugin, type UpdaterPort } from '../application/updater'
 import { fakeBackground } from '../test/fakeBackground'
 import { fakeGateway } from '../test/fakeGateway'
 import { fakeUpdater, updateInfo } from '../test/fakeUpdater'
-import { approval, candidate, classification, report, runA, runCTrash, stepsA, survey } from '../test/fixtures'
+import { approval, candidate, classification, report, runA, runCTrash, stepsA, survey, systemInfo } from '../test/fixtures'
 import { GIB } from '../domain/format'
 import { toSnapshot, type ScanSnapshot } from '../domain/history'
 import App from './App.vue'
@@ -41,6 +41,8 @@ function fakeExporter(overrides: Partial<ReportExporter> = {}): ReportExporter {
     print: vi.fn(async () => {}),
     renderPng: vi.fn(async () => new Uint8Array([137, 80, 78, 71])),
     savePng: vi.fn(async () => 'C:\\Users\\u\\r.png'),
+    saveText: vi.fn(async (_f: 'json' | 'csv', _c: string, name: string) => `C:\\Users\\u\\${name}`),
+    openJson: vi.fn(async () => null),
     ...overrides,
   }
 }
@@ -171,6 +173,179 @@ describe('Survey', () => {
     expect(wrapper.get('[data-test="to-classify"]').attributes('href')).toContain('classificacao')
   })
 
+  it('o cartão do mapa troca para espaço por tipo e busca, sem varrer de novo', async () => {
+    const { wrapper, gateway } = await mountApp('/')
+    await wrapper.get('[data-test="start-survey"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-test="view-types"]').setValue(true)
+    const rows = wrapper.findAll('[data-test="type-row"]').map((r) => r.text())
+    expect(rows[0]).toContain('Vídeo')
+    expect(rows[0]).toContain('.mp4')
+    expect(rows[1]).toContain('Código e artefatos')
+    expect(rows[2]).toContain('sem extensão')
+
+    await wrapper.get('[data-test="view-search"]').setValue(true)
+    expect(wrapper.findAll('[data-test="search-row"]')).toHaveLength(2)
+    await wrapper.get('[data-test="search-query"]').setValue('iso')
+    expect(wrapper.findAll('[data-test="search-row"]').map((r) => r.text())).toEqual([expect.stringContaining('Win11_24H2_x64.iso')])
+    await wrapper.get('[data-test="search-query"]').setValue('')
+    await wrapper.get('[data-test="search-age"]').setValue('90')
+    // Sem data de modificação não passa no filtro de idade.
+    expect(wrapper.findAll('[data-test="search-row"]')).toHaveLength(1)
+    await wrapper.get('[data-test="search-size"]').setValue('5')
+    await wrapper.get('[data-test="search-age"]').setValue('0')
+    expect(wrapper.findAll('[data-test="search-row"]')).toHaveLength(1)
+    await wrapper.get('[data-test="search-size"]').setValue('2')
+    await wrapper.get('[data-test="search-query"]').setValue('nada-disso')
+    expect(wrapper.get('[data-test="search-empty"]').text()).toContain('Nada encontrado')
+    await wrapper.get('[data-test="view-map"]').setValue(true)
+    expect(wrapper.find('[data-test="search"]').exists()).toBe(false)
+    expect(gateway.runSurvey).toHaveBeenCalledTimes(1)
+  })
+
+  it('espaço que o app não limpa: consulta ao abrir, explica e copia o comando sem executar nada', async () => {
+    const writeText = vi.fn(async () => {})
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    const { wrapper, gateway } = await mountApp('/')
+    await wrapper.get('[data-test="start-survey"]').trigger('click')
+    await flushPromises()
+    expect(gateway.systemSpace).not.toHaveBeenCalled()
+    await wrapper.get('[data-test="space-toggle"]').trigger('click')
+    await flushPromises()
+    expect(gateway.systemSpace).toHaveBeenCalledTimes(1)
+    const rows = wrapper.findAll('[data-test="space-row"]')
+    expect(rows.map((r) => r.text())).toEqual([
+      expect.stringContaining('Disco virtual do Docker Desktop'),
+      expect.stringContaining('Arquivo de paginação'),
+      expect.stringContaining('tamanho exige administrador'),
+    ])
+    expect(wrapper.get('[data-test="system-space"]').text()).toContain('70,0 GB')
+    await rows[0]!.get('.grp-head').trigger('click')
+    expect(rows[0]!.get('[data-test="space-command"]').text()).toContain('compact vdisk')
+    await rows[0]!.get('[data-test="space-copy"]').trigger('click')
+    await flushPromises()
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('docker_data.vhdx'))
+    // Paginação não tem comando: só onde ajustar.
+    expect(rows[1]!.find('[data-test="space-command"]').exists()).toBe(false)
+    writeText.mockRejectedValueOnce(new Error('negado'))
+    await rows[0]!.get('[data-test="space-copy"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-test="system-space"]').text()).toContain('negado')
+    // Fechar e abrir de novo não consulta outra vez.
+    await wrapper.get('[data-test="space-toggle"]').trigger('click')
+    await wrapper.get('[data-test="space-toggle"]').trigger('click')
+    expect(gateway.systemSpace).toHaveBeenCalledTimes(1)
+    vi.unstubAllGlobals()
+  })
+
+  it('espaço que o app não limpa: lista vazia ou erro aparecem no cartão', async () => {
+    const empty = await mountApp('/', fakeGateway({ systemSpace: vi.fn(async () => []) }))
+    await empty.wrapper.get('[data-test="start-survey"]').trigger('click')
+    await flushPromises()
+    await empty.wrapper.get('[data-test="space-toggle"]').trigger('click')
+    await flushPromises()
+    expect(empty.wrapper.find('[data-test="space-empty"]').exists()).toBe(true)
+
+    const failing = await mountApp('/', fakeGateway({ systemSpace: vi.fn(async () => Promise.reject(new Error('sem acesso'))) }))
+    await failing.wrapper.get('[data-test="start-survey"]').trigger('click')
+    await flushPromises()
+    await failing.wrapper.get('[data-test="space-toggle"]').trigger('click')
+    await flushPromises()
+    expect(failing.wrapper.get('[data-test="system-space"]').text()).toContain('sem acesso')
+  })
+
+  it('varre outros volumes em sequência; o do sistema alimenta a classificação e os outros são análise', async () => {
+    const dSurvey = { ...survey, volume: { ...survey.volume, usedBytes: 1210 * GIB, totalBytes: 1863 * GIB } }
+    const runSurvey = vi.fn(async (request: { volumeRoot: string }) => (request.volumeRoot === 'D:\\' ? dSurvey : survey))
+    const history = memoryHistoryStorage()
+    const { wrapper } = await mountApp('/', fakeGateway({ runSurvey }), { history })
+    expect(wrapper.get('[data-test="volumes"]').text()).toContain('D:\\')
+    expect(wrapper.find('[data-test="volume-C"]').exists()).toBe(false)
+    await wrapper.get('[data-test="volume-D"]').setValue(true)
+    await wrapper.get('[data-test="start-survey"]').trigger('click')
+    await flushPromises()
+    expect(runSurvey.mock.calls.map((c) => c[0])).toEqual([
+      { volumeRoot: 'C:\\', profile: 'C:\\Users\\u', depth: 2 },
+      { volumeRoot: 'D:\\', profile: null, depth: 2 },
+    ])
+    expect(history.load()).toHaveLength(2)
+    expect(wrapper.get('[data-test="kpi-used"]').text()).toContain('891,4 GB')
+    await wrapper.get('[data-test="view-volume-D"]').setValue(true)
+    expect(wrapper.get('[data-test="kpi-used"]').text()).toContain('1.210,0 GB')
+    expect(wrapper.get('[data-test="analysis-only"]').text()).toContain('usam C:\\')
+    await wrapper.get('[data-test="view-volume-C"]').setValue(true)
+    expect(wrapper.find('[data-test="analysis-only"]').exists()).toBe(false)
+  })
+
+  it('falha num volume extra não perde o do sistema', async () => {
+    const runSurvey = vi.fn(async (request: { volumeRoot: string }) => {
+      if (request.volumeRoot === 'D:\\') throw new Error('D:\\ indisponível')
+      return survey
+    })
+    const { wrapper } = await mountApp('/', fakeGateway({ runSurvey }))
+    await wrapper.get('[data-test="volume-D"]').setValue(true)
+    await wrapper.get('[data-test="start-survey"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-test="survey-error"]').text()).toContain('indisponível')
+    expect(wrapper.get('[data-test="kpi-used"]').text()).toContain('891,4 GB')
+    expect(wrapper.find('[data-test="volume-view"]').exists()).toBe(false)
+  })
+
+  it('sem lista de volumes, varre só o do sistema', async () => {
+    const { wrapper } = await mountApp('/', fakeGateway({ listVolumes: vi.fn(async () => Promise.reject(new Error('x'))) }))
+    expect(wrapper.find('[data-test="volumes"]').exists()).toBe(false)
+  })
+
+  it('busca mostra 10 por vez', async () => {
+    const many = Array.from({ length: 23 }, (_, i) => ({ path: `C:\\f\\a${i}.bin`, bytes: (100 - i) * GIB, modified: null }))
+    const { wrapper } = await mountApp('/', fakeGateway({ runSurvey: vi.fn(async () => ({ ...survey, topFiles: many })) }))
+    await wrapper.get('[data-test="start-survey"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-test="view-search"]').setValue(true)
+    expect(wrapper.findAll('[data-test="search-row"]')).toHaveLength(10)
+    await wrapper.get('[data-test="search-more"]').trigger('click')
+    await wrapper.get('[data-test="search-more"]').trigger('click')
+    expect(wrapper.findAll('[data-test="search-row"]')).toHaveLength(23)
+    expect(wrapper.find('[data-test="search-more"]').exists()).toBe(false)
+  })
+
+  it('exporta a varredura em CSV ou JSON pelo "Salvar como"', async () => {
+    const exporter = fakeExporter()
+    const { wrapper } = await mountApp('/', fakeGateway(), { exporter })
+    await wrapper.get('[data-test="start-survey"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-test="export-survey"]').trigger('click')
+    expect(wrapper.get('[data-test="export-drawer"]').text()).toContain('3 linhas')
+    await wrapper.get('[data-test="export-save"]').trigger('click')
+    await flushPromises()
+    const saveText = exporter.saveText as ReturnType<typeof vi.fn>
+    const [format, csv, name] = saveText.mock.calls[0]!
+    expect(format).toBe('csv')
+    expect(name).toMatch(/^varredura-C-\d{4}-\d{2}-\d{2}\.csv$/)
+    expect((csv as string).split('\r\n')[0]).toBe('caminho;bytes;modificado')
+    expect(csv).toContain('"C:\\Users\\u";')
+    expect(wrapper.get('[data-test="export-saved"]').text()).toContain('varredura-C-')
+
+    await wrapper.get('[data-test="export-json"]').setValue(true)
+    await wrapper.get('[data-test="export-files"]').setValue(true)
+    await wrapper.get('[data-test="export-save"]').trigger('click')
+    await flushPromises()
+    const json = JSON.parse(saveText.mock.calls[1]![1] as string)
+    expect(json.items[0]).toMatchObject({ bytes: 5.8 * GIB })
+
+    saveText.mockRejectedValueOnce({ code: 'export_write', params: { detail: 'disco cheio' } })
+    await wrapper.get('[data-test="export-save"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-test="export-drawer"]').text()).toContain('disco cheio')
+    await wrapper.get('[data-test="export-drawer"] .drawer-scrim').trigger('click')
+    expect(wrapper.find('[data-test="export-drawer"]').exists()).toBe(false)
+    await wrapper.get('[data-test="export-survey"]').trigger('click')
+    await wrapper.get('[data-test="export-level1"]').setValue(true)
+    expect(wrapper.get('[data-test="export-drawer"]').text()).toContain('2 linhas')
+    await wrapper.get('[data-test="export-close"]').trigger('click')
+    expect(wrapper.find('[data-test="export-drawer"]').exists()).toBe(false)
+  })
+
   it('mostra o progresso enquanto varre: contadores, tempo decorrido e ritmo', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
     let finish: (v: typeof survey) => void = () => {}
@@ -289,6 +464,82 @@ describe('Classificação', () => {
     await wrapper.get('[data-test="retry"]').trigger('click')
     await flushPromises()
     expect(wrapper.findAll('[data-test="row"]')).toHaveLength(2)
+  })
+
+  it('agrupa os itens com programa aberto num aviso e reclassifica em "Verificar de novo"', async () => {
+    const chrome = { code: 'in_use' as const, value: 'chrome.exe' }
+    const open = {
+      ...classification,
+      candidates: [
+        ...classification.candidates,
+        candidate('chrome-cache', 'A', 1.4, { blocked: chrome }),
+        candidate('chrome-code', 'A', 0.5, { blocked: chrome }),
+      ],
+    }
+    const classify = vi.fn().mockResolvedValueOnce(open).mockResolvedValue(classification)
+    const { wrapper } = await mountApp('/classificacao', fakeGateway({ classify }))
+    const notice = wrapper.get('[data-test="in-use"]')
+    expect(notice.text()).toContain('chrome.exe aberto: 2 itens (1,9 GB) fora da seleção')
+    const rows = wrapper.findAll('[data-test="row"]')
+    expect(rows[2]!.get('input').attributes('disabled')).toBeDefined()
+    expect(rows[2]!.text()).toContain('chrome.exe está aberto')
+
+    await wrapper.get('[data-test="recheck-in-use"]').trigger('click')
+    await flushPromises()
+    expect(classify).toHaveBeenCalledTimes(2)
+    expect(wrapper.find('[data-test="in-use"]').exists()).toBe(false)
+  })
+
+  it('itens antigos da Lixeira vêm desmarcados, apagam de vez e a idade é escolhida na própria linha', async () => {
+    const trash = candidate('trash-old', 'C', 6.2, { kind: 'trash', target: '30', origin: 'trash', risk: 'low' })
+    const withTrash = { ...classification, candidates: [...classification.candidates, trash] }
+    const classify = vi.fn(async (_request: ClassifyRequest) => withTrash)
+    const { wrapper, saved } = await mountApp('/classificacao', fakeGateway({ classify }))
+    expect(classify.mock.calls[0]![0].trashMinAgeDays).toBe(30)
+    await wrapper.get('[data-test="tab-C"]').trigger('click')
+    const row = wrapper.findAll('[data-test="row"]').find((r) => r.text().includes('Rótulo trash-old'))!
+    expect((row.get('input[type="checkbox"]').element as HTMLInputElement).checked).toBe(false)
+    expect(row.text()).toContain('definitivo')
+    // "Marcar tier inteiro" não leva a Lixeira junto.
+    await wrapper.get('[data-test="toggle-tier"]').trigger('click')
+    await wrapper.get('[data-test="toggle-tier"]').trigger('click')
+    expect((row.get('input[type="checkbox"]').element as HTMLInputElement).checked).toBe(false)
+
+    await row.get('[data-test="trash-age"]').setValue('90')
+    await flushPromises()
+    expect(saved.at(-1)!.trashMinAgeDays).toBe(90)
+    expect(classify).toHaveBeenCalledTimes(2)
+    expect(classify.mock.calls[1]![0].trashMinAgeDays).toBe(90)
+  })
+
+  it('perfis de seleção marcam por regra, reconhecem a seleção e podem ser salvos e excluídos', async () => {
+    const withProject = {
+      ...classification,
+      candidates: [...classification.candidates, candidate('project:D:\\old\\node_modules', 'C', 2, { origin: 'project', project: 'D:\\old', idleDays: 400 })],
+    }
+    const { wrapper, saved } = await mountApp('/classificacao', fakeGateway({ classify: vi.fn(async () => withProject) }))
+    const preset = () => (wrapper.get('[data-test="preset"]').element as HTMLSelectElement).value
+    expect(preset()).toBe('deep')
+    await wrapper.get('[data-test="preset"]').setValue('quick')
+    expect(wrapper.get('[data-test="total"]').text()).toContain('11,2 GB')
+    expect(preset()).toBe('quick')
+    expect(wrapper.get('[data-test="preset-hint"]').text()).toContain('Só o tier A')
+    await wrapper.get('[data-test="preset"]').setValue('dev')
+    expect(wrapper.get('[data-test="total"]').text()).toContain('13,2 GB')
+
+    // Mexer à mão vira "personalizada"; salvar guarda e reconhece.
+    await wrapper.get('[data-test="row"] input[type="checkbox"]').setValue(false)
+    expect(preset()).toBe('custom')
+    await wrapper.get('[data-test="preset-save"] input').setValue(' Notebook ')
+    await wrapper.get('[data-test="preset-save"]').trigger('submit')
+    expect(saved.at(-1)!.selectionPresets).toEqual([{ name: 'Notebook', ids: ['nvidia-dxcache', 'project:D:\\old\\node_modules'] }])
+    expect(preset()).toBe('saved:0')
+    await wrapper.get('[data-test="preset"]').setValue('deep')
+    await wrapper.get('[data-test="preset"]').setValue('saved:0')
+    expect(wrapper.get('[data-test="total"]').text()).toContain('6,8 GB')
+    await wrapper.get('[data-test="preset-remove"]').trigger('click')
+    expect(saved.at(-1)!.selectionPresets).toEqual([])
+    expect(preset()).toBe('custom')
   })
 
   it('mostra carregamento enquanto classifica', async () => {
@@ -479,6 +730,33 @@ describe('Duplicados na Classificação', () => {
     expect((wrapper.findAll('[data-test="row"]')[0]!.get('input').element as HTMLInputElement).checked).toBe(false)
   })
 
+  it('procura pastas vazias e atalhos sob demanda; vêm desmarcados no tier D', async () => {
+    const tidyItem = candidate('tidy:C:\\Users\\u\\Desktop\\x.lnk', 'D', 0, { origin: 'tidy', note: { pt: 'atalho quebrado: C:\\x.exe não existe', en: 'broken shortcut' } })
+    const classify = vi.fn().mockResolvedValueOnce(classification).mockResolvedValue({ ...classification, candidates: [...classification.candidates, tidyItem] })
+    const { wrapper, gateway } = await mountApp('/classificacao', fakeGateway({ classify }))
+    await wrapper.get('[data-test="tab-D"]').trigger('click')
+    await wrapper.get('[data-test="find-tidy"]').trigger('click')
+    await flushPromises()
+    expect(gateway.findTidy).toHaveBeenCalled()
+    expect(classify).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('[data-test="tidy-summary"]').text()).toContain('1 pastas vazias e 1 atalhos quebrados')
+    const row = wrapper.findAll('[data-test="row"]').find((r) => r.text().includes('x.lnk'))!
+    expect((row.get('input').element as HTMLInputElement).checked).toBe(false)
+  })
+
+  it('busca de arrumação sem resultado ou com erro', async () => {
+    const none = await mountApp('/classificacao', fakeGateway({ findTidy: vi.fn(async () => ({ emptyFolders: 0, brokenShortcuts: 0 })) }))
+    await none.wrapper.get('[data-test="tab-D"]').trigger('click')
+    await none.wrapper.get('[data-test="find-tidy"]').trigger('click')
+    await flushPromises()
+    expect(none.wrapper.get('[data-test="tidy-summary"]').text()).toContain('Nenhuma pasta vazia')
+    const failing = await mountApp('/classificacao', fakeGateway({ findTidy: vi.fn(async () => Promise.reject(new Error('sem acesso'))) }))
+    await failing.wrapper.get('[data-test="tab-D"]').trigger('click')
+    await failing.wrapper.get('[data-test="find-tidy"]').trigger('click')
+    await flushPromises()
+    expect(failing.wrapper.get('[data-test="classify-error"]').text()).toContain('sem acesso')
+  })
+
   it('erro na busca aparece sem perder a classificação', async () => {
     const findDuplicates = vi.fn(async () => Promise.reject(new Error('sem acesso ao perfil')))
     const { wrapper } = await mountApp('/classificacao', fakeGateway({ findDuplicates }))
@@ -549,6 +827,54 @@ describe('Aprovação no Plano', () => {
     await flushPromises()
     return ctx
   }
+
+  it('simula sem apagar com o destino escolhido, mostra o resultado de cada item', async () => {
+    const simulatePlan = vi.fn(async () => [
+      { id: 'npm-cache', tier: 'A' as const, outcome: 'run' as const, estimatedBytes: 6.4 * GIB, nowBytes: null, cause: null },
+      { id: 'nvidia-dxcache', tier: 'A' as const, outcome: 'skip' as const, estimatedBytes: 4.8 * GIB, nowBytes: null, cause: { code: 'in_use' as const, detail: 'chrome.exe', exitCode: null } },
+      { id: 'gradle-caches', tier: 'C' as const, outcome: 'trash' as const, estimatedBytes: 14.2 * GIB, nowBytes: 14.3 * GIB, cause: null },
+    ])
+    const { wrapper } = await planScreen(fakeGateway({ simulatePlan }))
+    expect(wrapper.find('[data-test="sim-summary"]').exists()).toBe(false)
+    await wrapper.get('[data-test="dest-C-permanent"]').trigger('click')
+    await wrapper.get('[data-test="simulate"]').trigger('click')
+    await flushPromises()
+    expect(simulatePlan).toHaveBeenCalledWith({ A: 'permanent', C: 'permanent' })
+    expect(wrapper.get('[data-test="sim-summary"]').text()).toContain('2 rodariam')
+    expect(wrapper.get('[data-test="sim-summary"]').text()).toContain('1 pularia')
+    const outcomes = wrapper.findAll('[data-test="sim-outcome"]').map((o) => o.text())
+    expect(outcomes).toEqual([
+      'rodaria o comando',
+      'pularia: chrome.exe estava aberto',
+      'moveria para a Lixeira · 14,3 GB agora',
+    ])
+    expect(wrapper.get('[data-test="simulate"]').text()).toContain('Simular de novo')
+
+    // Trocar o destino invalida a simulação: ela usava o destino anterior.
+    await wrapper.get('[data-test="dest-C-trash"]').trigger('click')
+    expect(wrapper.find('[data-test="sim-summary"]').exists()).toBe(false)
+  })
+
+  it('erro na simulação aparece colado no botão e não bloqueia a aprovação', async () => {
+    const simulatePlan = vi.fn(async () => Promise.reject(new Error('sem plano')))
+    const { wrapper } = await planScreen(fakeGateway({ simulatePlan }))
+    await wrapper.get('[data-test="simulate"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-test="sim-error"]').text()).toContain('sem plano')
+  })
+
+  it('no Windows, a proteção vem ligada com tier C e pode ser desligada', async () => {
+    const { wrapper, pinia } = await planScreen()
+    const toggle = wrapper.get('[data-test="restore-point-toggle"]')
+    expect((toggle.element as HTMLInputElement).checked).toBe(true)
+    await toggle.setValue(false)
+    expect(usePlanStore(pinia).restorePoint).toBe(false)
+  })
+
+  it('fora do Windows não oferece ponto de restauração', async () => {
+    const { wrapper } = await planScreen(fakeGateway({ systemInfo: vi.fn(async () => ({ ...systemInfo, os: 'linux' as const })) }))
+    expect(wrapper.find('[data-test="protection"]').exists()).toBe(false)
+  })
 
   it('só aprova com ciência e leva para a Execução', async () => {
     const { wrapper, gateway, router } = await planScreen()
@@ -650,6 +976,62 @@ describe('Execução', () => {
     await flushPromises()
     return ctx
   }
+
+  async function protectedScreen(gateway = fakeGateway()) {
+    const ctx = await mountApp('/', gateway)
+    const plan = usePlanStore(ctx.pinia)
+    plan.approval = approval
+    plan.restorePoint = true
+    await ctx.router.push('/execucao')
+    await flushPromises()
+    return ctx
+  }
+
+  it('com proteção pedida, cria o ponto de restauração antes do primeiro tier', async () => {
+    const { wrapper, gateway } = await protectedScreen()
+    expect(wrapper.get('[data-test="restore-point"]').text()).toContain('vai pedir administrador')
+    await wrapper.get('[data-test="execute"]').trigger('click')
+    await wrapper.get('[data-test="confirm-execute"]').trigger('click')
+    await flushPromises()
+    expect(gateway.createRestorePoint).toHaveBeenCalledTimes(1)
+    expect(gateway.executeTier).toHaveBeenCalledWith('A', expect.any(Function))
+    expect(wrapper.get('[data-test="restore-point"]').text()).toContain('Ponto de restauração criado')
+    // Só antes do primeiro tier.
+    await wrapper.get('[data-test="execute"]').trigger('click')
+    await wrapper.get('[data-test="confirm-execute"]').trigger('click')
+    await flushPromises()
+    expect(gateway.createRestorePoint).toHaveBeenCalledTimes(1)
+  })
+
+  it('UAC recusado ou falha: nada executa; tentar de novo ou seguir sem ponto', async () => {
+    const createRestorePoint = vi
+      .fn()
+      .mockResolvedValueOnce({ status: 'cancelled', detail: null })
+      .mockResolvedValueOnce({ status: 'failed', detail: '1' })
+      .mockRejectedValueOnce(new Error('sem resposta'))
+    const { wrapper, gateway } = await protectedScreen(fakeGateway({ createRestorePoint }))
+    const attempt = async () => {
+      await wrapper.get('[data-test="execute"]').trigger('click')
+      await wrapper.get('[data-test="confirm-execute"]').trigger('click')
+      await flushPromises()
+    }
+    await attempt()
+    expect(gateway.executeTier).not.toHaveBeenCalled()
+    expect(wrapper.get('[data-test="restore-point"]').text()).toContain('recusado')
+    await wrapper.get('[data-test="restore-retry"]').trigger('click')
+    await attempt()
+    expect(wrapper.get('[data-test="restore-point"]').text()).toContain('(1)')
+    await wrapper.get('[data-test="restore-retry"]').trigger('click')
+    await attempt()
+    expect(wrapper.get('[data-test="execute-error"]').text()).toContain('sem resposta')
+    expect(gateway.executeTier).not.toHaveBeenCalled()
+
+    await wrapper.get('[data-test="restore-skip"]').trigger('click')
+    expect(wrapper.get('[data-test="restore-point"]').text()).toContain('Sem ponto de restauração')
+    await attempt()
+    expect(gateway.executeTier).toHaveBeenCalledWith('A', expect.any(Function))
+    expect(createRestorePoint).toHaveBeenCalledTimes(3)
+  })
 
   it('sem aprovação, manda aprovar o plano', async () => {
     const { wrapper } = await mountApp('/execucao')
@@ -811,6 +1193,28 @@ describe('Relatório', () => {
     expect(wrapper.get('[data-test="report-tiers"]').text()).toContain('14,2 GB na Lixeira')
   })
 
+  it('restaura da Lixeira o que esta limpeza mandou para lá e mostra o resultado de cada item', async () => {
+    const withTrash = { ...report, trashedBytes: 14.2 * GIB, runs: [runA, runCTrash] }
+    const restoreFromTrash = vi.fn(async (ids: string[]) => ids.map((id) => ({ id, status: 'occupied' as const, detail: null })))
+    const { wrapper } = await mountApp('/relatorio', fakeGateway({ report: vi.fn(async () => withTrash), restoreFromTrash }))
+    const card = wrapper.get('[data-test="restore"]')
+    expect(card.text()).toContain('Rótulo gradle-caches')
+    const button = wrapper.get('[data-test="restore-run"]')
+    expect(button.attributes('disabled')).toBeDefined()
+
+    await card.get('input[type="checkbox"]').setValue(true)
+    expect(wrapper.get('[data-test="restore-run"]').text()).toContain('Restaurar 1 item')
+    await wrapper.get('[data-test="restore-run"]').trigger('click')
+    await flushPromises()
+    expect(restoreFromTrash).toHaveBeenCalledWith(['gradle-caches'])
+    expect(card.text()).toContain('já existe algo no lugar')
+  })
+
+  it('sem nada na Lixeira, não oferece restaurar', async () => {
+    const { wrapper } = await mountApp('/relatorio')
+    expect(wrapper.find('[data-test="restore"]').exists()).toBe(false)
+  })
+
   it('sem execução, explica e aponta para a Execução', async () => {
     const { wrapper } = await mountApp(
       '/relatorio',
@@ -840,7 +1244,113 @@ function seeded(): ScanSnapshot[] {
   return [a, b]
 }
 
+describe('Backup das configurações', () => {
+  const file = (settings: Record<string, unknown>) =>
+    JSON.stringify({ app: 'disk-cleanup', kind: 'settings', version: 1, appVersion: '0.1.0-beta.6', exportedAt: '2026-11-02T10:00:00Z', settings })
+
+  it('exporta para o arquivo escolhido sem a versão vista deste computador', async () => {
+    const exporter = fakeExporter()
+    const { wrapper } = await mountApp('/configuracoes/geral', fakeGateway(), { exporter, saved: { seenVersion: '0.1.0-beta.8' } })
+    await wrapper.get('[data-test="backup-export"]').trigger('click')
+    await flushPromises()
+    const [format, content, name] = (exporter.saveText as ReturnType<typeof vi.fn>).mock.calls[0]!
+    expect(format).toBe('json')
+    expect(name).toMatch(/^disk-cleanup-config-\d{4}-\d{2}-\d{2}\.json$/)
+    expect(JSON.parse(content as string).settings.seenVersion).toBeUndefined()
+    expect(wrapper.get('[data-test="backup-saved"]').text()).toContain('disk-cleanup-config-')
+  })
+
+  it('importa mostrando o que muda, recusa regra em pasta protegida e só aplica com confirmação', async () => {
+    const exporter = fakeExporter({
+      openJson: vi.fn(async () =>
+        file({
+          language: 'en',
+          projectRoots: ['E:\\trabalho'],
+          userRules: [
+            { label: 'Render', path: 'D:\\render\\cache', tier: 'C' },
+            { label: 'Win', path: 'C:\\Windows\\Installer', tier: 'C' },
+          ],
+        }),
+      ),
+    })
+    const checkRule = vi.fn(async (_e: string[], path: string) =>
+      path.includes('Installer') ? { code: 'protected' as const, detail: path, reason: null } : { code: 'ok' as const, detail: path, reason: null },
+    )
+    const { wrapper, saved } = await mountApp('/configuracoes/geral', fakeGateway({ checkRule }), { exporter })
+    await wrapper.get('[data-test="backup-import"]').trigger('click')
+    await flushPromises()
+    const preview = wrapper.get('[data-test="backup-preview"]')
+    expect(preview.text()).toContain('versão 0.1.0-beta.6')
+    expect(wrapper.findAll('[data-test="backup-change"]').map((c) => c.text())).toEqual([
+      '+Pasta de projetos · E:\\trabalho',
+      '+Regra própria · D:\\render\\cache',
+      '~Preferência · idioma',
+    ])
+    expect(wrapper.get('[data-test="backup-refused"]').text()).toContain('pasta protegida')
+    expect(wrapper.get('[data-test="backup-apply"]').attributes('disabled')).toBeDefined()
+
+    await wrapper.get('[data-test="backup-ack"]').setValue(true)
+    await wrapper.get('[data-test="backup-apply"]').trigger('click')
+    await flushPromises()
+    const last = saved.at(-1)!
+    expect(last.language).toBe('en')
+    expect(last.userRules.map((r) => r.path)).toEqual(['D:\\render\\cache'])
+    expect(last.projectRoots).toEqual(['E:\\trabalho'])
+    expect(wrapper.find('[data-test="backup-applied"]').exists()).toBe(true)
+  })
+
+  it('falha ao gravar ou ao ler aparece no cartão', async () => {
+    const exporter = fakeExporter({
+      saveText: vi.fn(async () => Promise.reject({ code: 'export_write', params: { detail: 'negado' } })),
+      openJson: vi.fn(async () => Promise.reject({ code: 'import_too_large', params: {} })),
+    })
+    const { wrapper } = await mountApp('/configuracoes/geral', fakeGateway(), { exporter })
+    await wrapper.get('[data-test="backup-export"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-test="backup-error"]').text()).toContain('negado')
+    await wrapper.get('[data-test="backup-import"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-test="backup-error"]').text()).toContain('grande demais')
+  })
+
+  it('arquivo que não é backup aparece como erro; cancelar descarta a prévia', async () => {
+    const openJson = vi.fn().mockResolvedValueOnce('{"app":"outro"}').mockResolvedValueOnce(file({})).mockResolvedValueOnce(null)
+    const { wrapper } = await mountApp('/configuracoes/geral', fakeGateway(), { exporter: fakeExporter({ openJson }) })
+    await wrapper.get('[data-test="backup-import"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-test="backup-error"]').text()).toContain('não é um backup do Disk Cleanup')
+    await wrapper.get('[data-test="backup-import"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-test="backup-nothing"]').text()).toContain('não muda nada')
+    await wrapper.get('[data-test="backup-cancel"]').trigger('click')
+    expect(wrapper.find('[data-test="backup-preview"]').exists()).toBe(false)
+    await wrapper.get('[data-test="backup-import"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-test="backup-preview"]').exists()).toBe(false)
+  })
+})
+
 describe('Histórico', () => {
+  it('prevê quando o volume enche só com varreduras suficientes', async () => {
+    const few = memoryHistoryStorage(seeded())
+    const { wrapper } = await mountApp('/historico', fakeGateway(), { history: few })
+    expect(wrapper.get('[data-test="kpi-forecast"]').text()).toContain('Sem previsão')
+    expect(wrapper.get('[data-test="kpi-forecast"]').text()).toContain('4+ varreduras em 14+ dias')
+
+    const base = { volumeRoot: 'C:\\', profilePath: null, depth: 2 as const }
+    const growing = [0, 14, 28, 42].map((d) =>
+      toSnapshot(
+        { ...survey, volume: { ...survey.volume, usedBytes: survey.volume.usedBytes + d * GIB, freeBytes: survey.volume.freeBytes - d * GIB } },
+        { ...base, id: `g${d}`, at: new Date(Date.UTC(2026, 9, 1) + d * 86_400_000) },
+      ),
+    )
+    const ctx = await mountApp('/historico', fakeGateway(), { history: memoryHistoryStorage(growing) })
+    const kpi = ctx.wrapper.get('[data-test="kpi-forecast"]')
+    expect(kpi.text()).toContain('C:\\ fica cheio em')
+    expect(kpi.text()).toMatch(/~\d+ dias/)
+    expect(kpi.text()).toContain('+7,0 GB/semana')
+  })
+
   it('fica nas seções da barra lateral, sem as abas do fluxo', async () => {
     const { wrapper, router } = await mountApp('/historico')
     await flushPromises()
@@ -1079,6 +1589,8 @@ describe('Configurações', () => {
       userRules: [],
       disabledProfiles: [],
       findOrphans: false,
+      trashMinAgeDays: 30,
+      selectionPresets: [],
       backgroundEnabled: false,
       lowSpaceGb: 15,
       schedule: 'off',
@@ -1512,10 +2024,16 @@ describe('Notas de versão', () => {
   })
 
   it('versão mais recente: GIF no item aberto, com texto alternativo; sem correções, sem atalho para elas', async () => {
-    const { wrapper } = await mountApp('/', fakeGateway(), {
-      updater: fakeUpdater({ appVersion: vi.fn(async () => '0.1.0-beta.8') }),
-      saved: { seenVersion: '0.1.0-beta.7' },
+    const { wrapper, pinia } = await mountApp('/', fakeGateway(), {
+      updater: fakeUpdater({ appVersion: vi.fn(async () => '0.1.0-beta.9') }),
+      saved: { seenVersion: '0.1.0-beta.8' },
     })
+    // GIF só existe quando gravado para a versão: aqui, injetado no item aberto.
+    const [newest, ...rest] = useReleaseNotesStore(pinia).catalog
+    const [first, ...items] = newest!.items
+    const gif = { src: 'rn-release-notes.gif', alt: { pt: 'O aviso acima da barra de status abre a gaveta.', en: 'The notice above the status bar opens the drawer.' } }
+    useReleaseNotesStore(pinia).catalog = [{ ...newest!, items: [{ ...first!, media: gif }, ...items] }, ...rest]
+    await flushPromises()
     expect(wrapper.find('[data-test="rn-open-fixes"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="rn-count-fixed"]').exists()).toBe(false)
     await wrapper.get('[data-test="rn-open"]').trigger('click')
@@ -1607,13 +2125,13 @@ describe('Notas de versão', () => {
     expect(wrapper.find('[data-test="rn-notice"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="rn-chip"]').exists()).toBe(false)
     const versions = wrapper.get('[data-test="rn-versions"]')
-    expect(versions.text()).toContain('3 versões')
+    expect(versions.text()).toContain('4 versões')
     // Série da instalada aberta; só betas: sem filtro e sem "séries anteriores".
     const series = versions.get('[data-test="series-0.1.0"]')
     expect(series.attributes('data-open')).toBe('true')
     expect(series.get('.grp-head').text()).toContain('em beta')
     expect(series.get('.grp-head').text()).toContain('instalada')
-    expect(series.get('.grp-head').text()).toContain('3 versões · 26 de nov. – 27 de nov.')
+    expect(series.get('.grp-head').text()).toContain('4 versões · 26 de nov. – 28 de nov.')
     expect(versions.find('[data-test="vh-filter"]').exists()).toBe(false)
     expect(versions.find('[data-test="vh-more"]').exists()).toBe(false)
     const b7 = versions.get('[data-test="rn-see-0.1.0-beta.7"]')

@@ -46,6 +46,19 @@ pub trait VolumeInfo {
     fn usage(&self, volume_root: &str) -> Result<VolumeUsage, PortError>;
 }
 
+/// Volume montado, para escolher o que varrer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MountedVolume {
+    /// Ponto de montagem (`C:` ou `/media/u/pendrive`).
+    pub root: String,
+    pub file_system: String,
+    pub total: ByteSize,
+    pub free: ByteSize,
+    pub removable: bool,
+    /// `ssd` | `hdd` | `unknown`.
+    pub media: &'static str,
+}
+
 /// Recebe o progresso da varredura (para a UI).
 pub trait ScanProgress {
     fn scanned(&self, files: u64, logical: ByteSize);
@@ -131,6 +144,101 @@ pub trait ActionRunner {
     /// `removed` é o que foi para a Lixeira, `remaining` o que ficou no lugar.
     fn trash_path(&self, path: &str) -> Result<RemovalOutcome, PortError>;
     fn run_command(&self, command: &str) -> Result<CommandOutcome, PortError>;
+}
+
+/// Item na Lixeira do sistema.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrashEntry {
+    /// Identificador do sistema (no Windows, o caminho físico na Lixeira).
+    pub id: String,
+    /// Onde estava antes de ir para a Lixeira.
+    pub original_path: String,
+    /// Quando foi para a Lixeira (segundos Unix), se o sistema informa.
+    pub deleted_at: Option<u64>,
+    pub size: ByteSize,
+}
+
+/// Lixeira do sistema. `list` devolve `PortError::Unsupported` onde não há
+/// API confiável (macOS): aí nada é oferecido nem restaurado pelo app.
+pub trait TrashBin {
+    fn list(&self) -> Result<Vec<TrashEntry>, PortError>;
+    /// Apaga de vez as entradas dadas (`id`).
+    fn purge(&self, ids: &[String]) -> Result<(), PortError>;
+    /// Devolve uma entrada ao caminho original; nunca sobrescreve.
+    /// `InvalidData`: caminho original ocupado; `NotFound`: já saiu da Lixeira.
+    fn restore(&self, id: &str) -> Result<(), PortError>;
+}
+
+/// Espaço que o app não limpa: arquivos do sistema e discos virtuais. Só
+/// informa; ajustar é decisão do usuário, fora do app.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum SpaceKind {
+    /// `hiberfil.sys` / `sleepimage`.
+    Hibernation,
+    /// `pagefile.sys`.
+    PageFile,
+    /// `swapfile.sys` / `/swapfile`.
+    SwapFile,
+    /// `ext4.vhdx` de uma distro do WSL.
+    WslDisk,
+    /// Disco virtual do Docker Desktop.
+    DockerDisk,
+    /// Pontos de restauração do Windows (medir exige administrador).
+    RestorePoints,
+}
+
+impl SpaceKind {
+    pub const fn code(self) -> &'static str {
+        match self {
+            SpaceKind::Hibernation => "hibernation",
+            SpaceKind::PageFile => "pagefile",
+            SpaceKind::SwapFile => "swapfile",
+            SpaceKind::WslDisk => "wsl_disk",
+            SpaceKind::DockerDisk => "docker_disk",
+            SpaceKind::RestorePoints => "restore_points",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SpaceItem {
+    pub kind: SpaceKind,
+    pub path: String,
+    /// `None` quando medir exige o que o app não tem (administrador).
+    pub size: Option<ByteSize>,
+}
+
+pub trait SystemSpace {
+    /// Do maior para o menor; itens sem tamanho por último.
+    fn items(&self) -> Vec<SpaceItem>;
+}
+
+/// Item de arrumação: libera pouco espaço, mas sobra no perfil.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TidyKind {
+    /// Pasta sem nenhuma entrada.
+    EmptyFolder,
+    /// Atalho cujo destino local não existe mais (lido sem ambiguidade).
+    BrokenShortcut { target: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TidyItem {
+    pub kind: TidyKind,
+    pub path: String,
+    pub size: ByteSize,
+}
+
+/// Procura pastas vazias e atalhos quebrados nas pastas dadas. Somente
+/// leitura; nunca segue link nem junction; na dúvida, não reporta.
+pub trait TidyFinder {
+    fn find(&self, roots: &[String]) -> Vec<TidyItem>;
+}
+
+/// Nomes dos executáveis em execução agora (ex.: `chrome.exe`). Lista vazia
+/// quando a plataforma não informa: aí nada é tratado como em uso.
+pub trait ProcessProbe {
+    fn running(&self) -> Vec<String>;
 }
 
 /// Eventos por item, para a UI acompanhar a execução.

@@ -56,6 +56,14 @@ export class TauriExporter implements ReportExporter {
   savePng(bytes: Uint8Array, fileName: string): Promise<string | null> {
     return this.call<string | null>('save_png', bytes, { headers: { [FILE_NAME_HEADER]: fileName } })
   }
+
+  saveText(format: 'json' | 'csv', content: string, fileName: string): Promise<string | null> {
+    return this.call<string | null>('save_text', { format, fileName, content })
+  }
+
+  openJson(): Promise<string | null> {
+    return this.call<string | null>('open_json')
+  }
 }
 
 /** Fora do Tauri (`pnpm dev`): impressão do navegador e download comum. */
@@ -73,8 +81,31 @@ export class BrowserExporter implements ReportExporter {
     return this.render(svg, width, height)
   }
 
+  async saveText(format: 'json' | 'csv', content: string, fileName: string): Promise<string | null> {
+    return this.download(new Blob([content], { type: format === 'json' ? 'application/json' : 'text/csv' }), fileName)
+  }
+
+  /** Seletor de arquivo do navegador; fechar sem escolher = `null`. */
+  openJson(pick: () => HTMLInputElement = () => document.createElement('input')): Promise<string | null> {
+    const input = pick()
+    input.type = 'file'
+    input.accept = 'application/json,.json'
+    return new Promise((resolve) => {
+      input.onchange = () => {
+        const file = input.files?.[0]
+        resolve(file ? file.text() : null)
+      }
+      input.oncancel = () => resolve(null)
+      input.click()
+    })
+  }
+
   async savePng(bytes: Uint8Array, fileName: string): Promise<string | null> {
-    const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'image/png' }))
+    return this.download(new Blob([bytes as BlobPart], { type: 'image/png' }), fileName)
+  }
+
+  private download(blob: Blob, fileName: string): string {
+    const url = URL.createObjectURL(blob)
     try {
       const a = document.createElement('a')
       a.href = url

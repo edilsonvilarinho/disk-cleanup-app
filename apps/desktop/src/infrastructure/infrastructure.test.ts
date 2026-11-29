@@ -17,15 +17,28 @@ describe('TauriGateway', () => {
       userRules: [{ label: 'T', path: 'C:\\t', tier: 'A' }],
       disabledProfiles: ['node'],
       findOrphans: true,
+      trashMinAgeDays: 30,
     })
+    await gateway.restoreFromTrash(['gradle'])
+    await gateway.simulatePlan({ C: 'trash' })
+    await gateway.systemSpace()
+    expect(invoke).toHaveBeenCalledWith('system_space')
+    await gateway.createRestorePoint()
+    expect(invoke).toHaveBeenCalledWith('create_restore_point')
+    await gateway.listVolumes()
+    expect(invoke).toHaveBeenCalledWith('list_volumes')
+    await gateway.findTidy()
+    expect(invoke).toHaveBeenCalledWith('find_tidy')
+    expect(invoke).toHaveBeenCalledWith('simulate_plan', { disposals: { C: 'trash' } })
     await gateway.checkRule(['C:\\Projetos'], 'C:\\x')
     await gateway.findDuplicates()
     await gateway.buildPlan('C:', ['a'])
     expect(invoke).toHaveBeenCalledWith('classify', {
       extraExclusions: ['C:\\Projetos'],
       projectRoots: ['D:\\dev'],
-      customization: { userRules: [{ label: 'T', path: 'C:\\t', tier: 'A' }], disabledProfiles: ['node'], findOrphans: true },
+      customization: { userRules: [{ label: 'T', path: 'C:\\t', tier: 'A' }], disabledProfiles: ['node'], findOrphans: true, trashMinAgeDays: 30 },
     })
+    expect(invoke).toHaveBeenCalledWith('restore_from_trash', { ids: ['gradle'] })
     expect(invoke).toHaveBeenCalledWith('check_rule', { extraExclusions: ['C:\\Projetos'], path: 'C:\\x' })
     expect(invoke).toHaveBeenCalledWith('find_duplicates')
     expect(invoke).toHaveBeenCalledWith('build_plan', { volume: 'C:', selected: ['a'] })
@@ -120,11 +133,22 @@ describe('DemoGateway', () => {
     await expect(gateway.report()).rejects.toMatchObject({ code: 'no_execution' })
     await expect(gateway.previewTier('A')).rejects.toMatchObject({ code: 'not_approved' })
     await expect(gateway.approvePlan(['A'], {}, true)).rejects.toMatchObject({ code: 'plan_required' })
-    const classification = await gateway.classify({ ...EMPTY_CLASSIFY_REQUEST, extraExclusions: ['%USERPROFILE%\\.m2'] })
+    await expect(gateway.simulatePlan({})).rejects.toMatchObject({ code: 'plan_required' })
+    expect((await gateway.systemSpace()).map((s) => s.kind)).toContain('restore_points')
+    expect((await gateway.createRestorePoint()).status).toBe('created')
+    expect((await gateway.listVolumes()).map((v) => v.root)).toContain('D:\\')
+    expect((await gateway.findTidy()).brokenShortcuts).toBe(1)
+    const withTidy = await gateway.classify({ ...EMPTY_CLASSIFY_REQUEST, trashMinAgeDays: null })
+    expect(withTidy.candidates.filter((c) => c.origin === 'tidy')).toHaveLength(2)
+    const classification = await gateway.classify({ ...EMPTY_CLASSIFY_REQUEST, extraExclusions: ['%USERPROFILE%\\.m2'], trashMinAgeDays: 30 })
     expect(classification.candidates.some((c) => c.id === 'maven-repository')).toBe(false)
     expect(classification.skipped.some((s) => s.id === 'maven-repository' && s.code === 'excluded')).toBe(true)
     const ids = classification.candidates.filter((c) => c.tier !== 'B' && !c.blocked).map((c) => c.id)
     await gateway.buildPlan('C:', ids)
+    const sim = await gateway.simulatePlan({ C: 'permanent' })
+    const outcome = (id: string) => sim.find((s) => s.id === id)?.outcome
+    expect([outcome('npm-cache'), outcome('nvidia-dxcache'), outcome('gradle-caches'), outcome('trash-old')]).toEqual(['run', 'remove', 'remove', 'empty_trash'])
+    expect((await gateway.simulatePlan({})).find((s) => s.id === 'gradle-caches')?.outcome).toBe('trash')
     await expect(gateway.approvePlan([], {}, true)).rejects.toMatchObject({ code: 'approval_no_tier' })
     await expect(gateway.approvePlan(['A'], {}, false)).rejects.toMatchObject({ code: 'approval_not_acknowledged' })
     const approval = await gateway.approvePlan(['A', 'C'], {}, true)
@@ -151,7 +175,7 @@ describe('DemoGateway', () => {
     expect(c.trashedBytes).toBe(paths.reduce((s, i) => s + i.trashedBytes, 0))
     expect(report.trashedBytes).toBe(c.trashedBytes)
     expect((await gateway.previewTier('C')).some((s) => s.disposal === 'trash')).toBe(true)
-    expect(report.blocked.length).toBe(1)
+    expect(report.blocked.length).toBe(2)
     expect(report.exclusions.at(-1)!.reason.en).toBe('excluded in Settings')
   })
 })
@@ -249,6 +273,8 @@ describe('browserTheme', () => {
       userRules: [{ label: 'x', path: '/x/y/z', tier: 'C' as const }],
       disabledProfiles: ['rust'],
       findOrphans: false,
+      trashMinAgeDays: 7 as const,
+      selectionPresets: [{ name: 'Notebook', ids: ['npm-cache'] }],
       backgroundEnabled: true,
       lowSpaceGb: 25 as const,
       schedule: 'weekly' as const,
@@ -357,7 +383,7 @@ describe('TauriUpdater', () => {
 describe('DemoUpdater', () => {
   it('fora do Tauri informa a versão de demonstração e nunca tem atualização', async () => {
     const updater = new DemoUpdater()
-    expect(await updater.appVersion()).toBe('0.1.0-beta.8+demo')
+    expect(await updater.appVersion()).toBe('0.1.0-beta.9+demo')
     expect(await updater.check(true)).toBeNull()
     const onProgress = vi.fn()
     await expect(updater.download(onProgress)).rejects.toEqual({ code: 'update_none', params: {} })

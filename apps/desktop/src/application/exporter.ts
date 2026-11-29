@@ -9,6 +9,10 @@ export interface ReportExporter {
   renderPng(svg: string, width: number, height: number): Promise<Uint8Array>
   /** Grava onde o usuário escolher; `null` se cancelou. Devolve o caminho/nome gravado. */
   savePng(bytes: Uint8Array, fileName: string): Promise<string | null>
+  /** Grava texto (`json` | `csv`) onde o usuário escolher; `null` se cancelou. */
+  saveText(format: 'json' | 'csv', content: string, fileName: string): Promise<string | null>
+  /** Abre um JSON escolhido pelo usuário; `null` se cancelou. */
+  openJson(): Promise<string | null>
 }
 
 declare module 'pinia' {

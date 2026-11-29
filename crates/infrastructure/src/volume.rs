@@ -1,6 +1,32 @@
-use disk_cleanup_application::{PortError, VolumeInfo};
+use disk_cleanup_application::{MountedVolume, PortError, VolumeInfo};
 use disk_cleanup_domain::{path_components, path_is_within, ByteSize, VolumeUsage};
-use sysinfo::Disks;
+use sysinfo::{DiskKind, Disks};
+
+/// Volumes montados com capacidade, para escolher o que varrer. Sem
+/// pseudo-sistemas de arquivos de tamanho zero; sem repetir ponto de montagem.
+pub fn mounted_volumes() -> Vec<MountedVolume> {
+    let disks = Disks::new_with_refreshed_list();
+    let mut volumes: Vec<MountedVolume> = disks
+        .list()
+        .iter()
+        .filter(|d| d.total_space() > 0)
+        .map(|d| MountedVolume {
+            root: d.mount_point().display().to_string(),
+            file_system: d.file_system().to_string_lossy().into_owned(),
+            total: ByteSize::from_bytes(d.total_space()),
+            free: ByteSize::from_bytes(d.available_space()),
+            removable: d.is_removable(),
+            media: match d.kind() {
+                DiskKind::SSD => "ssd",
+                DiskKind::HDD => "hdd",
+                DiskKind::Unknown(_) => "unknown",
+            },
+        })
+        .collect();
+    volumes.sort_by(|a, b| a.root.cmp(&b.root));
+    volumes.dedup_by(|a, b| a.root == b.root);
+    volumes
+}
 
 /// Capacidade/espaço livre do volume que contém o caminho (ponto de montagem
 /// mais específico), via `sysinfo` — Windows, macOS e Linux.

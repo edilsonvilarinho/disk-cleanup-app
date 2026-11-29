@@ -63,6 +63,7 @@ impl CatalogRepository for Catalogue {
             note: LocalizedText::new("nota", "note"),
             target: RuleTarget::Path { path: path.into() },
             watch_env: vec!["CUDA_PATH".into()],
+            processes: vec![],
         };
         Ok(Catalog {
             projects: Vec::new(),
@@ -122,6 +123,37 @@ fn system_info_derives_volume_root_and_profile_per_os() {
 }
 
 #[test]
+fn espaco_que_o_app_nao_limpa_vira_dto_com_codigo_e_tamanho_opcional() {
+    use disk_cleanup_application::{SpaceItem, SpaceKind, SystemSpace};
+    struct Fixed;
+    impl SystemSpace for Fixed {
+        fn items(&self) -> Vec<SpaceItem> {
+            vec![
+                SpaceItem {
+                    kind: SpaceKind::DockerDisk,
+                    path: "d.vhdx".into(),
+                    size: Some(ByteSize::from_bytes(70)),
+                },
+                SpaceItem {
+                    kind: SpaceKind::RestorePoints,
+                    path: String::new(),
+                    size: None,
+                },
+            ]
+        }
+    }
+    let dto = disk_cleanup_desktop_lib::system_space(&Fixed);
+    assert_eq!(
+        dto.iter()
+            .map(|i| (i.kind, i.size_bytes))
+            .collect::<Vec<_>>(),
+        [("docker_disk", Some(70)), ("restore_points", None)]
+    );
+    let json = serde_json::to_value(&dto).unwrap();
+    assert!(json[1]["sizeBytes"].is_null());
+}
+
+#[test]
 fn survey_maps_report_to_camel_case_dto_and_reports_progress() {
     let seen = RefCell::new(Vec::new());
     let progress = CallbackProgress::new(|files, bytes| seen.borrow_mut().push((files, bytes)));
@@ -154,6 +186,8 @@ fn survey_maps_report_to_camel_case_dto_and_reports_progress() {
     assert_eq!(format!("{progress:?}"), "CallbackProgress");
     let json = serde_json::to_value(&dto).unwrap();
     assert!(json["volume"]["usedPercent"].is_number() && json.get("elapsedMs").is_some());
+    assert!(json["types"].is_array() && json["topFiles"].is_array());
+    assert!(dto.types.iter().all(|t| !t.category.is_empty()));
 
     let bad = SurveyRequestDto {
         depth: 5,
@@ -325,6 +359,9 @@ fn every_skip_and_block_code_is_mapped() {
         large_files: vec![],
         duplicates: vec![],
         orphans: vec![],
+        watched_processes: Default::default(),
+        trash: None,
+        tidy: vec![],
         candidates: vec![],
         skipped: vec![
             SkippedRule {
@@ -457,6 +494,113 @@ fn large_files_from_the_survey_become_file_candidates() {
     let file = dto.candidates.iter().find(|c| c.origin == "file").unwrap();
     assert_eq!(file.id, r"file:C:\Users\u\Downloads\ubuntu.iso");
     assert_eq!((file.tier.as_str(), file.idle_days), ("D", None));
+
+    // Varrer outro volume (sem perfil) depois não apaga os arquivos grandes do perfil.
+    let other = SurveyRequestDto {
+        volume_root: r"D:\".into(),
+        profile: None,
+        depth: 1,
+    };
+    run_survey_in(
+        &session,
+        &Big,
+        &Volume,
+        &CallbackProgress::new(|_, _| {}),
+        &other,
+    )
+    .unwrap();
+    let again = classify(
+        &session,
+        &Catalogue,
+        &env(),
+        &Inspector,
+        ExclusionList::default(),
+        &[],
+    )
+    .unwrap();
+    assert!(again.candidates.iter().any(|c| c.origin == "file"));
+}
+
+#[test]
+fn busca_de_arrumacao_guarda_na_sessao_e_a_classificacao_inclui_como_tidy() {
+    use disk_cleanup_application::{TidyFinder, TidyItem, TidyKind};
+    use disk_cleanup_desktop_lib::find_tidy;
+    struct Found(Vec<TidyItem>);
+    impl TidyFinder for Found {
+        fn find(&self, roots: &[String]) -> Vec<TidyItem> {
+            if roots.is_empty() {
+                vec![]
+            } else {
+                self.0.clone()
+            }
+        }
+    }
+    let scratch = Found(vec![TidyItem {
+        kind: TidyKind::EmptyFolder,
+        path: r"C:\Users\u\Downloads\velha".into(),
+        size: ByteSize::ZERO,
+    }]);
+    let links = Found(vec![TidyItem {
+        kind: TidyKind::BrokenShortcut {
+            target: r"C:\x.exe".into(),
+        },
+        path: r"C:\Users\u\Documents\x.lnk".into(),
+        size: ByteSize::from_bytes(900),
+    }]);
+    let session = Session::default();
+    let dto = find_tidy(
+        &session,
+        &scratch,
+        &links,
+        &[r"C:\Users\u\Downloads".into()],
+        &[r"C:\Users\u\Documents".into()],
+    );
+    assert_eq!((dto.empty_folders, dto.broken_shortcuts), (1, 1));
+    let classes = classify(
+        &session,
+        &Catalogue,
+        &env(),
+        &Inspector,
+        ExclusionList::default(),
+        &[],
+    )
+    .unwrap();
+    let tidy: Vec<&str> = classes
+        .candidates
+        .iter()
+        .filter(|c| c.origin == "tidy")
+        .map(|c| c.tier.as_str())
+        .collect();
+    assert_eq!(tidy, ["D", "D"]);
+    let json = serde_json::to_value(&dto).unwrap();
+    assert!(json.get("emptyFolders").is_some() && json.get("brokenShortcuts").is_some());
+}
+
+#[test]
+fn volumes_montados_viram_dto_em_camel_case() {
+    use disk_cleanup_application::MountedVolume;
+    let dto = disk_cleanup_desktop_lib::list_volumes(vec![MountedVolume {
+        root: r"E:\".into(),
+        file_system: "exFAT".into(),
+        total: ByteSize::from_bytes(100),
+        free: ByteSize::from_bytes(40),
+        removable: true,
+        media: "unknown",
+    }]);
+    let json = serde_json::to_value(&dto).unwrap();
+    assert_eq!(json[0]["root"], r"E:\");
+    assert_eq!(json[0]["fileSystem"], "exFAT");
+    assert_eq!(
+        (
+            json[0]["totalBytes"].as_u64(),
+            json[0]["freeBytes"].as_u64()
+        ),
+        (Some(100), Some(40))
+    );
+    assert_eq!(
+        (json[0]["removable"].as_bool(), json[0]["media"].as_str()),
+        (Some(true), Some("unknown"))
+    );
 }
 
 #[test]
@@ -512,7 +656,9 @@ fn check_rule_explains_why_a_folder_cannot_be_a_user_rule() {
 #[test]
 fn user_rules_and_disabled_profiles_reach_the_classification() {
     use disk_cleanup_application::ProjectProfile;
-    use disk_cleanup_desktop_lib::{classify_custom, UserCustomizationDto, UserRuleDto};
+    use disk_cleanup_desktop_lib::{
+        classify_custom, ClassifyPorts, UserCustomizationDto, UserRuleDto,
+    };
     let rule = |label: &str, path: &str, tier: &str| UserRuleDto {
         label: label.into(),
         path: path.into(),
@@ -525,6 +671,7 @@ fn user_rules_and_disabled_profiles_reach_the_classification() {
         ],
         disabled_profiles: vec!["node".into()],
         find_orphans: false,
+        trash_min_age_days: None,
     };
     let dto = classify_custom(
         &Session::default(),
@@ -533,8 +680,7 @@ fn user_rules_and_disabled_profiles_reach_the_classification() {
         &Inspector,
         ExclusionList::default(),
         &[],
-        None,
-        None,
+        ClassifyPorts::default(),
         &custom,
     )
     .unwrap();
@@ -570,8 +716,7 @@ fn user_rules_and_disabled_profiles_reach_the_classification() {
             &Inspector,
             ExclusionList::default(),
             &[],
-            None,
-            None,
+            ClassifyPorts::default(),
             &custom,
         )
         .unwrap_err()
@@ -689,7 +834,7 @@ fn duplicates_found_in_the_profile_become_duplicate_candidates() {
 #[test]
 fn orphans_only_when_enabled_in_the_settings() {
     use disk_cleanup_application::{FolderInfo, OrphanFinder};
-    use disk_cleanup_desktop_lib::{classify_custom, UserCustomizationDto};
+    use disk_cleanup_desktop_lib::{classify_custom, ClassifyPorts, UserCustomizationDto};
     use disk_cleanup_domain::InstalledApp;
     struct One;
     impl OrphanFinder for One {
@@ -725,8 +870,10 @@ fn orphans_only_when_enabled_in_the_settings() {
             &Inspector,
             ExclusionList::default(),
             &[],
-            None,
-            Some(&One),
+            ClassifyPorts {
+                orphans: Some(&One),
+                ..ClassifyPorts::default()
+            },
             &custom,
         )
         .unwrap()

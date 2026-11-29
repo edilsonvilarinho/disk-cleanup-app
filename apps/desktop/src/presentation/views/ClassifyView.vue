@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useClassificationStore, type ClassificationTab } from '../../application/stores/classification'
-import { MIN_IDLE_OPTIONS, type MinIdleDays } from '../../application/settings'
+import { MIN_IDLE_OPTIONS, TRASH_AGE_OPTIONS, type MinIdleDays, type TrashMinAgeDays } from '../../application/settings'
 import { useSettingsStore } from '../../application/stores/settings'
 import type { CandidateDto, SkippedDto } from '../../domain/models'
+import { inUseGroups } from '../../domain/inUse'
+import { BUILT_IN_PRESETS, matchingPreset, presetSelection, savablePreset, type BuiltInPreset } from '../../domain/presets'
 import { TIERS } from '../../domain/selection'
+import AppIcon from '../components/AppIcon.vue'
 import TierBadge from '../components/TierBadge.vue'
 import { useI18n } from '../i18n'
 
@@ -15,13 +18,35 @@ const { t, txt, err, gb, num } = useI18n()
 onMounted(() => store.ensureLoaded(settings.classifyRequest, settings.minIdleDays))
 const reload = () => store.load(settings.classifyRequest, settings.minIdleDays)
 const hasProjects = computed(() => store.visible.some((c) => c.project !== null))
-const hasFiles = computed(() => store.visible.some((c) => c.origin === 'file' || c.origin === 'duplicate' || c.origin === 'orphan'))
+const hasFiles = computed(() => store.visible.some((c) => c.origin === 'file' || c.origin === 'duplicate' || c.origin === 'orphan' || c.origin === 'tidy'))
+const inUse = computed(() => inUseGroups(store.visible))
+
+/** Perfil que bate com a seleção atual; mexer à mão vira "personalizada". */
+const preset = computed(() => matchingPreset(store.selected, store.candidates, settings.minIdleDays, settings.selectionPresets))
+const presetName = ref('')
+function onPreset(event: Event) {
+  const value = (event.target as HTMLSelectElement).value
+  const saved = value.startsWith('saved:') ? settings.selectionPresets[Number(value.slice(6))] : undefined
+  const ref = saved ? { kind: 'saved' as const, ids: saved.ids } : { kind: value as BuiltInPreset }
+  store.applySelection(presetSelection(ref, store.candidates, settings.minIdleDays))
+}
+function savePreset() {
+  if (settings.savePreset(presetName.value, savablePreset(store.selected, store.candidates))) presetName.value = ''
+}
+const activeSaved = computed(() => (preset.value.startsWith('saved:') ? settings.selectionPresets[Number(preset.value.slice(6))] : undefined))
+const findTidy = () => store.findTidy(settings.classifyRequest, settings.minIdleDays)
 const findDuplicates = () => store.findDuplicates(settings.classifyRequest, settings.minIdleDays)
 
 function onMinIdle(event: Event) {
   const days = Number((event.target as HTMLSelectElement).value) as MinIdleDays
   settings.setMinIdleDays(days)
   store.applyMinIdle(days)
+}
+
+/** Idade mínima dos itens da Lixeira: guarda e reclassifica (o tamanho muda). */
+function onTrashAge(event: Event) {
+  settings.setTrashMinAgeDays(Number((event.target as HTMLSelectElement).value) as TrashMinAgeDays)
+  void reload()
 }
 
 function idleText(c: CandidateDto): string {
@@ -130,9 +155,24 @@ function skipText(s: SkippedDto): string {
               <span v-if="store.duplicatesStatus === 'running'" class="spin-ring" aria-hidden="true" />
               {{ store.duplicatesStatus === 'running' ? t('classify.findingDuplicates') : t('classify.findDuplicates') }}
             </button>
+            <button
+              v-if="store.activeTab === 'D'"
+              type="button"
+              class="btn"
+              data-test="find-tidy"
+              :disabled="store.tidyStatus === 'running'"
+              :title="t('classify.tidyHint')"
+              @click="findTidy"
+            >
+              <span v-if="store.tidyStatus === 'running'" class="spin-ring" aria-hidden="true" />
+              {{ store.tidyStatus === 'running' ? t('classify.findingTidy') : t('classify.findTidy') }}
+            </button>
             <button type="button" class="btn" data-test="toggle-tier" @click="store.toggleTier(store.activeTab)">{{ t('classify.toggleTier') }}</button>
           </div>
         </div>
+        <p v-if="store.activeTab === 'D' && store.tidy" class="small muted" data-test="tidy-summary">
+          {{ store.tidy.emptyFolders + store.tidy.brokenShortcuts === 0 ? t('classify.tidyNone') : t('classify.tidySummary', { empty: store.tidy.emptyFolders, links: store.tidy.brokenShortcuts }) }}
+        </p>
         <p v-if="store.activeTab === 'D' && store.duplicates" class="small muted" data-test="duplicates-summary">
           {{
             t('classify.duplicatesSummary', {
@@ -145,6 +185,12 @@ function skipText(s: SkippedDto): string {
             })
           }}
         </p>
+        <!-- Requisito colado no que ele libera: fechar o programa devolve os itens à tabela. -->
+        <div v-for="g in inUse" :key="g.process" class="note warn-note" role="status" data-test="in-use">
+          <AppIcon name="warn" :size="15" />
+          <span style="flex: 1">{{ t('classify.inUse', { app: g.process, items: t(g.count === 1 ? 'common.item' : 'common.items', { n: g.count }), size: gb(g.bytes) }) }}</span>
+          <button type="button" class="btn" data-test="recheck-in-use" :disabled="store.status === 'running'" @click="reload">{{ t('classify.recheck') }}</button>
+        </div>
         <p v-if="store.visible.length === 0" class="muted" data-test="tier-empty">{{ t('classify.emptyTier') }}</p>
         <div v-else class="table-wrap">
           <table>
@@ -170,14 +216,20 @@ function skipText(s: SkippedDto): string {
                 </td>
                 <td>
                   <label :for="`c-${c.id}`">{{ txt(c.label) }}</label>
-                  <span class="path">{{ c.target }}</span>
+                  <span v-if="c.origin === 'trash'" class="field" style="margin-top: 6px">
+                    <select class="select" data-test="trash-age" :aria-label="t('classify.trashAge')" :value="settings.trashMinAgeDays" @change="onTrashAge">
+                      <option v-for="d in TRASH_AGE_OPTIONS.filter((x) => x > 0)" :key="d" :value="d">{{ t('classify.trashOlder', { n: d }) }}</option>
+                    </select>
+                  </span>
+                  <span v-else class="path">{{ c.target }}</span>
                 </td>
                 <td class="num">{{ num(c.sizeBytes) }}</td>
                 <td class="small">{{ t(`risk.${c.risk}`) }}</td>
                 <td>
+                  <span v-if="c.origin === 'trash'" class="pill warn" style="margin-right: 6px">{{ t('classify.permanent') }}</span>
                   <span v-if="c.blocked" class="pill warn"><span class="dot" />{{ t('classify.blocked', { reason: t(`block.${c.blocked.code}`, { value: c.blocked.value }) }) }}</span>
                   <span v-else class="small muted">{{ txt(c.note) }}</span>
-                  <span v-if="c.origin !== 'rule'" class="small muted" style="display: block" data-test="idle">{{ idleText(c) }}</span>
+                  <span v-if="c.origin !== 'rule' && c.origin !== 'trash'" class="small muted" style="display: block" data-test="idle">{{ idleText(c) }}</span>
                 </td>
               </tr>
             </tbody>
@@ -195,7 +247,15 @@ function skipText(s: SkippedDto): string {
 
     <aside style="display: flex; flex-direction: column; gap: 16px">
       <section class="card" :aria-label="t('classify.selection')">
-        <h2>{{ t('classify.selection') }}</h2>
+        <div class="card-head" style="align-items: center">
+          <h2>{{ t('classify.selection') }}</h2>
+          <select class="select" data-test="preset" :aria-label="t('classify.preset')" :value="preset" @change="onPreset">
+            <option v-for="p in BUILT_IN_PRESETS" :key="p" :value="p">{{ t(`classify.presets.${p}`) }}</option>
+            <option v-for="(p, i) in settings.selectionPresets" :key="p.name" :value="`saved:${i}`">{{ p.name }}</option>
+            <option value="custom" disabled>{{ t('classify.presets.custom') }}</option>
+          </select>
+        </div>
+        <p class="small muted" style="margin: 0" data-test="preset-hint">{{ t(`classify.presetHint.${preset.startsWith('saved:') ? 'saved' : preset}`) }}</p>
         <div v-for="total in store.totals" :key="total.tier" class="kv">
           <TierBadge :tier="total.tier" />
           <span class="small"><span class="muted">{{ t(total.count === 1 ? 'common.item' : 'common.items', { n: total.count }) }}</span> · <span class="num">{{ gb(total.bytes) }}</span></span>
@@ -205,6 +265,13 @@ function skipText(s: SkippedDto): string {
           <span>{{ t('classify.total') }}</span><span class="num" style="font-size: 18px">{{ gb(store.total.bytes) }}</span>
         </div>
         <span class="small muted">{{ t('classify.selected', { n: store.total.count }) }}</span>
+        <div class="divider" />
+        <!-- Salvar fica colado na seleção que ele guarda. -->
+        <form class="field" style="flex-wrap: wrap" data-test="preset-save" @submit.prevent="savePreset">
+          <input v-model="presetName" class="select" style="flex: 1 1 120px; min-width: 0" maxlength="40" :placeholder="t('classify.presetName')" :aria-label="t('classify.presetName')" />
+          <button type="submit" class="btn" :disabled="!presetName.trim()">{{ t('classify.presetSave') }}</button>
+        </form>
+        <button v-if="activeSaved" type="button" class="btn" data-test="preset-remove" @click="settings.removePreset(activeSaved.name)">{{ t('classify.presetRemove', { name: activeSaved.name }) }}</button>
       </section>
     </aside>
   </div>

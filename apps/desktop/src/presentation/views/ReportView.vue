@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { messageOf } from '../../application/gateway'
 import { resetCleanupFlow } from '../../application/session'
@@ -21,6 +21,20 @@ const router = useRouter()
 const { t, txt, err, gb, pct, signedGb, locale } = useI18n()
 const copyStatus = ref('')
 onMounted(() => store.load())
+
+/** Itens que esta limpeza mandou para a Lixeira (o núcleo resolve os caminhos). */
+const trashed = computed(() => store.report?.runs.flatMap((r) => r.items.filter((i) => i.trashedBytes > 0)) ?? [])
+const picked = ref<string[]>([])
+const pickable = (id: string) => store.restored[id]?.status !== 'restored'
+const pickedBytes = computed(() => trashed.value.filter((i) => picked.value.includes(i.id)).reduce((s, i) => s + i.trashedBytes, 0))
+function togglePick(id: string) {
+  picked.value = picked.value.includes(id) ? picked.value.filter((p) => p !== id) : [...picked.value, id]
+}
+async function restore() {
+  await store.restore([...picked.value])
+  picked.value = picked.value.filter(pickable)
+}
+const itemsLabel = (n: number) => (n === 1 ? t('common.item', { n }) : t('common.items', { n }))
 
 function causeText(item: ItemResultDto): string {
   if (!item.cause) return ''
@@ -123,6 +137,37 @@ async function copy() {
         <p v-else class="muted">{{ t('report.noPending') }}</p>
       </section>
     </div>
+
+    <section v-if="trashed.length" class="card no-print" data-test="restore">
+      <div class="card-head"><h2>{{ t('report.restoreTitle') }}</h2><span class="small muted">{{ t('report.restoreHint') }}</span></div>
+      <div class="table-wrap">
+        <table>
+          <tbody>
+            <tr v-for="i in trashed" :key="i.id" :class="{ blocked: !pickable(i.id) }">
+              <td>
+                <input :id="`r-${i.id}`" type="checkbox" :checked="picked.includes(i.id)" :disabled="!pickable(i.id) || store.restoring" @change="togglePick(i.id)" />
+              </td>
+              <td><label :for="`r-${i.id}`">{{ txt(i.label) }}</label></td>
+              <td class="num">{{ gb(i.trashedBytes) }}</td>
+              <td>
+                <span v-if="store.restored[i.id]" :class="['pill', store.restored[i.id]!.status === 'restored' ? 'ok' : 'warn']">
+                  <span class="dot" />{{ t(`report.restore.${store.restored[i.id]!.status}`, { detail: store.restored[i.id]!.detail ?? '' }) }}
+                </span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div v-if="store.restoreError" class="note warn-note" role="alert"><span>{{ err(store.restoreError) }}</span></div>
+      <!-- Requisito colado no botão: o que volta e quanto volta a ocupar. -->
+      <div class="footer-actions">
+        <span class="small muted">{{ picked.length ? t('report.restoreBack', { size: gb(pickedBytes) }) : t('report.restorePick') }}</span>
+        <button type="button" class="btn btn-primary" data-test="restore-run" :disabled="!picked.length || store.restoring" @click="restore">
+          <span v-if="store.restoring" class="spin-ring" aria-hidden="true" />
+          {{ picked.length ? t('report.restoreRun', { items: itemsLabel(picked.length) }) : t('report.restoreRunEmpty') }}
+        </button>
+      </div>
+    </section>
 
     <section class="card" data-test="report-untouched">
       <h2>{{ t('report.untouched') }}</h2>

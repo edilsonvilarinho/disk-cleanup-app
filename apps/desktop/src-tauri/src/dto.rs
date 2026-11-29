@@ -62,6 +62,115 @@ pub struct UserCustomizationDto {
     pub disabled_profiles: Vec<String>,
     /// Procurar sobras de apps desinstalados (desligado por padrão).
     pub find_orphans: bool,
+    /// Oferecer o que está na Lixeira há esta quantidade de dias (desligado = ausente).
+    pub trash_min_age_days: Option<u32>,
+}
+
+/// O que a execução faria com um item agora, sem fazer:
+/// `remove` | `trash` | `run` | `empty_trash` | `skip` (com `cause`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SimulationDto {
+    pub id: String,
+    pub tier: String,
+    pub outcome: &'static str,
+    pub estimated_bytes: u64,
+    /// Tamanho medido agora (caminho e Lixeira); `null` para comando e pulado.
+    pub now_bytes: Option<u64>,
+    pub cause: Option<CauseDto>,
+}
+
+impl From<&disk_cleanup_application::SimulatedStep> for SimulationDto {
+    fn from(s: &disk_cleanup_application::SimulatedStep) -> Self {
+        use disk_cleanup_application::SimOutcome;
+        let (outcome, now, cause) = match &s.outcome {
+            SimOutcome::Remove { now } => ("remove", Some(now.bytes()), None),
+            SimOutcome::Trash { now } => ("trash", Some(now.bytes()), None),
+            SimOutcome::RunCommand => ("run", None, None),
+            SimOutcome::EmptyTrash { now } => ("empty_trash", Some(now.bytes()), None),
+            SimOutcome::Skip(cause) => ("skip", None, Some(CauseDto::skipped(cause))),
+        };
+        Self {
+            id: s.id.clone(),
+            tier: s.tier.to_string(),
+            outcome,
+            estimated_bytes: s.estimated.bytes(),
+            now_bytes: now,
+            cause,
+        }
+    }
+}
+
+/// Resultado da busca de pastas vazias e atalhos quebrados.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TidyDto {
+    pub empty_folders: usize,
+    pub broken_shortcuts: usize,
+}
+
+/// Volume montado; `media`: `ssd` | `hdd` | `unknown`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MountedVolumeDto {
+    pub root: String,
+    pub file_system: String,
+    pub total_bytes: u64,
+    pub free_bytes: u64,
+    pub removable: bool,
+    pub media: &'static str,
+}
+
+impl From<&disk_cleanup_application::MountedVolume> for MountedVolumeDto {
+    fn from(v: &disk_cleanup_application::MountedVolume) -> Self {
+        Self {
+            root: v.root.clone(),
+            file_system: v.file_system.clone(),
+            total_bytes: v.total.bytes(),
+            free_bytes: v.free.bytes(),
+            removable: v.removable,
+            media: v.media,
+        }
+    }
+}
+
+/// Resultado do ponto de restauração: `created` | `cancelled` (UAC recusado) |
+/// `failed` (`detail`: código de saída ou erro do sistema) | `unsupported`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RestorePointDto {
+    pub status: &'static str,
+    pub detail: Option<String>,
+}
+
+/// Espaço que o app não limpa (só informa): `kind` é código estável
+/// (`hibernation`, `pagefile`, `swapfile`, `wsl_disk`, `docker_disk`, `restore_points`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpaceItemDto {
+    pub kind: &'static str,
+    pub path: String,
+    /// `null` quando medir exige administrador.
+    pub size_bytes: Option<u64>,
+}
+
+impl From<&disk_cleanup_application::SpaceItem> for SpaceItemDto {
+    fn from(i: &disk_cleanup_application::SpaceItem) -> Self {
+        Self {
+            kind: i.kind.code(),
+            path: i.path.clone(),
+            size_bytes: i.size.map(|s| s.bytes()),
+        }
+    }
+}
+
+/// Resultado de devolver um item da Lixeira ao lugar:
+/// `restored` | `not_in_trash` | `occupied` | `failed` (`detail` do sistema) | `unknown`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RestoreDto {
+    pub id: String,
+    pub status: &'static str,
+    pub detail: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -204,6 +313,37 @@ pub struct SurveyDto {
     pub elapsed_ms: u64,
     /// Mapa do volume (treemap); `name` vazio = "outros".
     pub tree: TreeNodeDto,
+    /// Espaço por tipo de arquivo, do maior para o menor.
+    pub types: Vec<TypeDto>,
+    /// Maiores arquivos do volume (busca e exportação).
+    pub top_files: Vec<FileDto>,
+}
+
+/// Espaço de um tipo de arquivo: `category` é código estável (`video`, `code`...).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TypeDto {
+    pub category: &'static str,
+    pub bytes: u64,
+    pub files: u64,
+    /// Extensão (`.mp4`), pasta de artefato (`node_modules`) ou vazio (sem extensão).
+    pub extensions: Vec<ExtensionDto>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExtensionDto {
+    pub name: String,
+    pub bytes: u64,
+}
+
+/// Arquivo da varredura; `modified` em segundos Unix.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileDto {
+    pub path: String,
+    pub bytes: u64,
+    pub modified: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -231,6 +371,32 @@ impl SurveyDto {
             children: entries(&report.children),
             profile: entries(&report.profile),
             cloud: entries(&report.cloud),
+            types: report
+                .types
+                .iter()
+                .map(|t| TypeDto {
+                    category: t.category.code(),
+                    bytes: t.bytes.bytes(),
+                    files: t.files,
+                    extensions: t
+                        .extensions
+                        .iter()
+                        .map(|(name, size)| ExtensionDto {
+                            name: name.clone(),
+                            bytes: size.bytes(),
+                        })
+                        .collect(),
+                })
+                .collect(),
+            top_files: report
+                .top_files
+                .iter()
+                .map(|f| FileDto {
+                    path: f.path.clone(),
+                    bytes: f.size.bytes(),
+                    modified: f.modified,
+                })
+                .collect(),
             files: report.files,
             unreadable: report.unreadable,
             unattributed_bytes: report.unattributed.bytes(),
@@ -240,7 +406,8 @@ impl SurveyDto {
     }
 }
 
-/// Por que um candidato está bloqueado: `env_var` (nome) ou `path_entry` (entrada).
+/// Por que um candidato está bloqueado: `env_var` (nome), `path_entry` (entrada)
+/// ou `in_use` (executável aberto).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct BlockDto {
     pub code: &'static str,
@@ -257,6 +424,10 @@ impl From<&BlockReason> for BlockDto {
             BlockReason::PathEntry { entry } => Self {
                 code: "path_entry",
                 value: entry.clone(),
+            },
+            BlockReason::InUse { process } => Self {
+                code: "in_use",
+                value: process.clone(),
             },
         }
     }
@@ -275,7 +446,8 @@ pub struct CandidateDto {
     pub risk: &'static str,
     pub note: TextDto,
     pub blocked: Option<BlockDto>,
-    /// `rule` (catálogo) | `project` (artefato de projeto) | `file` (arquivo grande).
+    /// `rule` (catálogo) | `project` (artefato de projeto) | `file` (arquivo grande) |
+    /// `duplicate` | `orphan` | `trash` (itens antigos da Lixeira).
     pub origin: &'static str,
     /// Raiz do projeto, quando o candidato é artefato de projeto.
     pub project: Option<String>,
@@ -297,6 +469,7 @@ fn target_of(action: &Action) -> String {
         Action::RemovePath { path } => path.clone(),
         Action::Command { command } => command.clone(),
         Action::Uninstall { display_name, .. } => display_name.clone(),
+        Action::EmptyTrash { min_age_days } => min_age_days.to_string(),
     }
 }
 
@@ -395,6 +568,10 @@ impl From<&ClassificationReport> for ClassificationDto {
                     } else if let Some(o) = r.orphans.iter().find(|o| o.id == c.id) {
                         dto.origin = "orphan";
                         dto.idle_days = o.idle_days;
+                    } else if r.trash.as_ref().is_some_and(|t| t.id == c.id) {
+                        dto.origin = "trash";
+                    } else if r.tidy.contains(&c.id) {
+                        dto.origin = "tidy";
                     }
                     dto
                 })
@@ -507,13 +684,36 @@ impl From<&PlannedStep> for StepDto {
 #[serde(rename_all = "camelCase")]
 pub struct CauseDto {
     /// `partial_os` | `partial_locked` | `missing` | `too_broad` | `protected` |
-    /// `uninstall_unsupported` | `io` | `exit`.
+    /// `uninstall_unsupported` | `in_use` | `trash_unsupported` | `io` | `exit`.
     pub code: &'static str,
     pub detail: Option<String>,
     pub exit_code: Option<i32>,
 }
 
+/// Código estável e detalhe de um item pulado (execução ou simulação).
+fn skip_code(cause: &SkipCause) -> (&'static str, Option<String>) {
+    match cause {
+        SkipCause::Missing => ("missing", None),
+        SkipCause::UninstallUnsupported => ("uninstall_unsupported", None),
+        SkipCause::Unsafe(SafetyViolation::TooBroad { target }) => {
+            ("too_broad", Some(target.clone()))
+        }
+        SkipCause::Unsafe(SafetyViolation::Protected { path }) => ("protected", Some(path.clone())),
+        SkipCause::InUse { process } => ("in_use", Some(process.clone())),
+        SkipCause::TrashUnsupported => ("trash_unsupported", None),
+    }
+}
+
 impl CauseDto {
+    fn skipped(cause: &SkipCause) -> Self {
+        let (code, detail) = skip_code(cause);
+        Self {
+            code,
+            detail,
+            exit_code: None,
+        }
+    }
+
     fn of(status: &ItemStatus) -> Option<Self> {
         let (code, detail, exit_code) = match status {
             ItemStatus::Done => return None,
@@ -521,18 +721,7 @@ impl CauseDto {
                 detail: Some(d), ..
             } => ("partial_os", Some(d.clone()), None),
             ItemStatus::Partial { detail: None, .. } => ("partial_locked", None, None),
-            ItemStatus::Skipped {
-                cause: SkipCause::Missing,
-            } => ("missing", None, None),
-            ItemStatus::Skipped {
-                cause: SkipCause::UninstallUnsupported,
-            } => ("uninstall_unsupported", None, None),
-            ItemStatus::Skipped {
-                cause: SkipCause::Unsafe(SafetyViolation::TooBroad { target }),
-            } => ("too_broad", Some(target.clone()), None),
-            ItemStatus::Skipped {
-                cause: SkipCause::Unsafe(SafetyViolation::Protected { path }),
-            } => ("protected", Some(path.clone()), None),
+            ItemStatus::Skipped { cause } => return Some(Self::skipped(cause)),
             ItemStatus::Failed {
                 cause: FailCause::Io(m),
             } => ("io", Some(m.clone()), None),

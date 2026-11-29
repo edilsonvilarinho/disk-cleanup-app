@@ -12,6 +12,9 @@ pub enum Action {
         display_name: String,
         also_remove: Vec<String>,
     },
+    /// Apagar de vez o que está na Lixeira há `min_age_days`+ dias. Sempre
+    /// definitivo: não existe Lixeira depois da Lixeira.
+    EmptyTrash { min_age_days: u32 },
 }
 
 impl Action {
@@ -21,6 +24,7 @@ impl Action {
             Action::RemovePath { .. } => "path",
             Action::Command { .. } => "command",
             Action::Uninstall { .. } => "uninstall",
+            Action::EmptyTrash { .. } => "trash",
         }
     }
 
@@ -28,7 +32,7 @@ impl Action {
     pub fn touched_paths(&self) -> Vec<&str> {
         match self {
             Action::RemovePath { path } => vec![path.as_str()],
-            Action::Command { .. } => Vec::new(),
+            Action::Command { .. } | Action::EmptyTrash { .. } => Vec::new(),
             Action::Uninstall { also_remove, .. } => {
                 also_remove.iter().map(String::as_str).collect()
             }
@@ -64,6 +68,8 @@ pub enum BlockReason {
     EnvVar { name: String },
     /// Entrada do `PATH` está dentro do alvo.
     PathEntry { entry: String },
+    /// Programa que usa o alvo está aberto (ex.: `chrome.exe` e o cache dele).
+    InUse { process: String },
 }
 
 impl Availability {

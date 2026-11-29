@@ -1,6 +1,7 @@
 import { markRaw } from 'vue'
 import type { PiniaPlugin } from 'pinia'
 import type { UserRule } from '../domain/models'
+import type { SavedPreset } from '../domain/presets'
 import type { ScanSchedule } from '../domain/monitor'
 import { isVersion } from '../domain/releaseNotes'
 import type { LanguagePreference } from '../i18n/i18n'
@@ -27,6 +28,10 @@ export interface Settings {
   disabledProfiles: string[]
   /** Procurar sobras de apps desinstalados (experimental). */
   findOrphans: boolean
+  /** Oferecer o que está na Lixeira há N+ dias (0 = não oferecer). */
+  trashMinAgeDays: TrashMinAgeDays
+  /** Perfis de seleção salvos pelo usuário (até `MAX_PRESETS`). */
+  selectionPresets: SavedPreset[]
   /** Ícone na bandeja; fechar a janela mantém o app nela. */
   backgroundEnabled: boolean
   /** Avisar quando o livre ficar abaixo de N GB (0 = desligado). */
@@ -43,6 +48,11 @@ export const LOW_SPACE_OPTIONS = [0, 10, 15, 25, 50] as const
 export type LowSpaceGb = (typeof LOW_SPACE_OPTIONS)[number]
 export const SCHEDULE_OPTIONS: readonly ScanSchedule[] = ['off', 'daily', 'weekly', 'monthly']
 
+export const MAX_PRESETS = 10
+
+export const TRASH_AGE_OPTIONS = [0, 7, 30, 90] as const
+export type TrashMinAgeDays = (typeof TRASH_AGE_OPTIONS)[number]
+
 export const MIN_IDLE_OPTIONS = [30, 90, 180, 365] as const
 export type MinIdleDays = (typeof MIN_IDLE_OPTIONS)[number]
 
@@ -58,6 +68,8 @@ export const DEFAULT_SETTINGS: Settings = {
   userRules: [],
   disabledProfiles: [],
   findOrphans: false,
+  trashMinAgeDays: 30,
+  selectionPresets: [],
   backgroundEnabled: false,
   lowSpaceGb: 15,
   schedule: 'off',
@@ -90,6 +102,22 @@ function rules(value: unknown): UserRule[] {
   })
 }
 
+/** Perfil salvo válido: nome não vazio e único, ids em texto; no máximo `MAX_PRESETS`. */
+function presets(value: unknown): SavedPreset[] {
+  const list = Array.isArray(value) ? value : []
+  const seen = new Set<string>()
+  return list
+    .flatMap((p): SavedPreset[] => {
+      const o = (typeof p === 'object' && p !== null ? p : {}) as Record<string, unknown>
+      const name = typeof o.name === 'string' ? o.name.trim() : ''
+      const ids = Array.isArray(o.ids) ? o.ids.filter((id): id is string => typeof id === 'string') : []
+      if (!name || seen.has(name.toLowerCase())) return []
+      seen.add(name.toLowerCase())
+      return [{ name, ids }]
+    })
+    .slice(0, MAX_PRESETS)
+}
+
 /** Valida o que veio do armazenamento: campo inválido volta ao padrão. */
 export function sanitizeSettings(raw: unknown): Settings {
   const r = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>
@@ -110,6 +138,8 @@ export function sanitizeSettings(raw: unknown): Settings {
     userRules: rules(r.userRules),
     disabledProfiles: paths(r.disabledProfiles),
     findOrphans: flag(r.findOrphans, DEFAULT_SETTINGS.findOrphans),
+    trashMinAgeDays: pick(r.trashMinAgeDays, TRASH_AGE_OPTIONS, DEFAULT_SETTINGS.trashMinAgeDays),
+    selectionPresets: presets(r.selectionPresets),
     backgroundEnabled: flag(r.backgroundEnabled, DEFAULT_SETTINGS.backgroundEnabled),
     lowSpaceGb: pick(r.lowSpaceGb, LOW_SPACE_OPTIONS, DEFAULT_SETTINGS.lowSpaceGb),
     schedule: pick(r.schedule, SCHEDULE_OPTIONS, DEFAULT_SETTINGS.schedule),

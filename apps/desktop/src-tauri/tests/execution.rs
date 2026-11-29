@@ -6,8 +6,9 @@ use disk_cleanup_application::{
     PathInspector, PortError, RemovalOutcome, RuleTarget, VolumeInfo,
 };
 use disk_cleanup_desktop_lib::{
-    approve_plan, build_plan, classify, execute_tier, preview_tier, report, safety_guard,
-    CallbackExecution, ExecutionEventDto, ItemResultDto, Session,
+    approve_plan, build_plan, classify, classify_custom, execute_tier, execute_tier_with,
+    preview_tier, report, safety_guard, CallbackExecution, ClassifyPorts, ExecutePorts,
+    ExecutionEventDto, ItemResultDto, Session, UserCustomizationDto,
 };
 use disk_cleanup_domain::{
     ByteSize, ExclusionList, FailCause, ItemResult, ItemStatus, LocalizedText, Risk, SafetyGuard,
@@ -86,6 +87,11 @@ impl CatalogRepository for Catalogue {
             note: LocalizedText::default(),
             target,
             watch_env: vec!["CUDA_PATH".into()],
+            processes: if id == "npm" {
+                vec!["node.exe".into()]
+            } else {
+                vec![]
+            },
         };
         let path = |p: &str| RuleTarget::Path { path: p.into() };
         Ok(Catalog {
@@ -470,5 +476,67 @@ fn approval_fixes_the_disposal_and_trash_is_reported_apart() {
     assert_eq!(
         dto.disposals,
         BTreeMap::from([("A".to_string(), "permanent")])
+    );
+}
+
+struct Running(&'static str);
+impl disk_cleanup_application::ProcessProbe for Running {
+    fn running(&self) -> Vec<String> {
+        vec![self.0.to_string()]
+    }
+}
+
+#[test]
+fn app_aberto_na_classificacao_vira_bloqueio_in_use_no_dto() {
+    let session = Session::default();
+    let dto = classify_custom(
+        &session,
+        &Catalogue,
+        &SnapshotEnvironment::from_pairs(vec![]),
+        &Inspector,
+        ExclusionList::default(),
+        &[],
+        ClassifyPorts {
+            processes: Some(&Running("NODE.EXE")),
+            ..ClassifyPorts::default()
+        },
+        &UserCustomizationDto::default(),
+    )
+    .unwrap();
+    let npm = dto.candidates.iter().find(|c| c.id == "npm").unwrap();
+    let blocked = npm.blocked.as_ref().unwrap();
+    assert_eq!(
+        (blocked.code, blocked.value.as_str()),
+        ("in_use", "node.exe")
+    );
+    let dx = dto.candidates.iter().find(|c| c.id == "dx").unwrap();
+    assert!(dx.blocked.is_none());
+}
+
+#[test]
+fn app_aberto_entre_aprovacao_e_execucao_pula_o_item_com_causa_in_use() {
+    let session = prepared();
+    approve_plan(&session, &["A".into()], &none(), true).unwrap();
+    let volume = Volume(RefCell::new(1_000));
+    let runner = Runner(&volume);
+    let progress = CallbackExecution::new(|_| {});
+    let run = execute_tier_with(
+        &session,
+        &runner,
+        &volume,
+        &SafetyGuard::default(),
+        &progress,
+        ExecutePorts {
+            processes: Some(&Running("node.exe")),
+            ..ExecutePorts::default()
+        },
+        "A",
+    )
+    .unwrap();
+    let npm = run.items.iter().find(|i| i.id == "npm").unwrap();
+    let cause = npm.cause.as_ref().unwrap();
+    assert_eq!(
+        (npm.status, cause.code, cause.detail.as_deref()),
+        ("skipped", "in_use", Some("node.exe"))
     );
 }

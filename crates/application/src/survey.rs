@@ -1,6 +1,6 @@
 use disk_cleanup_domain::{
     path_components, AggregateEntry, ByteSize, FocusRoot, LargeFile, SizeAggregator, SizeTree,
-    TopFiles, TreeNode, VolumeUsage,
+    TopFiles, TreeNode, TypeBreakdown, TypeEntry, VolumeUsage,
 };
 
 use crate::{AppError, FileWalker, ScanProgress, VolumeInfo};
@@ -15,10 +15,15 @@ const LARGE_FILE_LIMIT: usize = 30;
 /// Mapa do volume: 4 níveis de pasta, 10 maiores filhos por nó (≤ 10⁴ nós).
 const TREE_DEPTH: usize = 4;
 const TREE_KEEP: usize = 10;
+/// Busca e exportação: os 1.000 maiores arquivos do volume inteiro, a partir de 1 MiB.
+const TOP_FILE_MIN: ByteSize = ByteSize::from_bytes(1024 * 1024);
+const TOP_FILE_LIMIT: usize = 1_000;
+/// Extensões listadas por tipo de arquivo.
+const TYPE_EXTENSIONS: usize = 5;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SurveyRequest {
-    /// Raiz do volume, ex.: `C:\` ou `/`.
+    /// Raiz do volume, ex.: `C:` ou `/`.
     pub volume_root: String,
     /// Perfil do usuário a detalhar (onde vive a maior parte do lixo).
     pub profile: Option<String>,
@@ -43,6 +48,10 @@ pub struct SurveyReport {
     pub largest: Vec<LargeFile>,
     /// Mapa do volume por espaço alocado (treemap).
     pub tree: TreeNode,
+    /// Espaço alocado por tipo de arquivo, do maior para o menor.
+    pub types: Vec<TypeEntry>,
+    /// Maiores arquivos do volume inteiro (busca e exportação).
+    pub top_files: Vec<LargeFile>,
 }
 
 /// Levantamento somente leitura: uma única varredura alimenta todas as visões.
@@ -86,6 +95,8 @@ impl<'a> SurveyService<'a> {
         let mut logical = ByteSize::ZERO;
         let mut top = TopFiles::new(LARGE_FILE_LIMIT, LARGE_FILE_MIN);
         let mut tree = SizeTree::new(&request.volume_root, TREE_DEPTH, TREE_KEEP);
+        let mut types = TypeBreakdown::default();
+        let mut top_files = TopFiles::new(TOP_FILE_LIMIT, TOP_FILE_MIN);
         let profile: Option<Vec<String>> = request.profile.as_deref().map(|p| {
             path_components(p)
                 .iter()
@@ -95,6 +106,12 @@ impl<'a> SurveyService<'a> {
         let stats = self.walker.walk(&request.volume_root, &mut |file| {
             aggregator.add_file(&file.components, file.logical, file.allocated);
             tree.add_file(&file.components, file.allocated);
+            types.add(&file.components, file.allocated);
+            top_files.offer(
+                || join(&request.volume_root, &file.components),
+                file.allocated,
+                file.modified,
+            );
             if let Some(profile) = &profile {
                 let inside = file.components.len() > profile.len()
                     && profile
@@ -141,6 +158,8 @@ impl<'a> SurveyService<'a> {
             unreadable: stats.unreadable,
             largest: top.into_sorted(),
             tree: tree.into_root(),
+            types: types.into_entries(TYPE_EXTENSIONS),
+            top_files: top_files.into_sorted(),
         })
     }
 

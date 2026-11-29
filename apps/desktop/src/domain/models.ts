@@ -4,7 +4,7 @@
 export type Tier = 'A' | 'B' | 'C' | 'D'
 export type Risk = 'none' | 'low' | 'redownload' | 'long-running'
 export type Health = 'healthy' | 'warning' | 'critical'
-export type ActionKind = 'path' | 'command' | 'uninstall'
+export type ActionKind = 'path' | 'command' | 'uninstall' | 'trash'
 
 export interface TextDto {
   pt: string
@@ -72,6 +72,27 @@ export interface SurveyDto {
   elapsedMs: number
   /** Mapa do volume por espaço alocado; `name` vazio = "outros". */
   tree: TreeNodeDto
+  /** Espaço por tipo de arquivo, do maior para o menor. */
+  types: TypeDto[]
+  /** Maiores arquivos do volume (busca e exportação). */
+  topFiles: FileDto[]
+}
+
+export type FileCategory = 'video' | 'image' | 'audio' | 'disk_image' | 'archive' | 'installer' | 'document' | 'code' | 'system' | 'other'
+
+export interface TypeDto {
+  category: FileCategory
+  bytes: number
+  files: number
+  /** Extensão (`.mp4`), pasta de artefato (`node_modules`) ou vazio (sem extensão). */
+  extensions: { name: string; bytes: number }[]
+}
+
+export interface FileDto {
+  path: string
+  bytes: number
+  /** Segundos Unix, quando o sistema informa. */
+  modified: number | null
 }
 
 export interface TreeNodeDto {
@@ -86,7 +107,7 @@ export interface ScanProgressDto {
 }
 
 export interface BlockDto {
-  code: 'env_var' | 'path_entry'
+  code: 'env_var' | 'path_entry' | 'in_use'
   value: string
 }
 
@@ -108,7 +129,57 @@ export interface CandidateDto {
   idleDays: number | null
 }
 
-export type CandidateOrigin = 'rule' | 'project' | 'file' | 'duplicate' | 'orphan'
+export type CandidateOrigin = 'rule' | 'project' | 'file' | 'duplicate' | 'orphan' | 'trash' | 'tidy'
+
+/** Resultado da busca de pastas vazias e atalhos quebrados. */
+export interface TidyDto {
+  emptyFolders: number
+  brokenShortcuts: number
+}
+
+/** Volume montado, para escolher o que varrer. */
+export interface MountedVolumeDto {
+  root: string
+  fileSystem: string
+  totalBytes: number
+  freeBytes: number
+  removable: boolean
+  media: 'ssd' | 'hdd' | 'unknown'
+}
+
+/** Ponto de restauração do Windows (UAC sob demanda). */
+export interface RestorePointDto {
+  status: 'created' | 'cancelled' | 'failed' | 'unsupported'
+  /** Código de saída ou erro do sistema, quando `failed`. */
+  detail: string | null
+}
+
+/** Espaço que o app não limpa: só informa. */
+export interface SpaceItemDto {
+  kind: 'hibernation' | 'pagefile' | 'swapfile' | 'wsl_disk' | 'docker_disk' | 'restore_points'
+  path: string
+  /** `null` quando medir exige administrador. */
+  sizeBytes: number | null
+}
+
+/** O que a execução faria com um item agora, sem fazer. */
+export interface SimulationDto {
+  id: string
+  tier: Tier
+  outcome: 'remove' | 'trash' | 'run' | 'empty_trash' | 'skip'
+  estimatedBytes: number
+  /** Medido agora (caminho e Lixeira); `null` para comando e pulado. */
+  nowBytes: number | null
+  cause: CauseDto | null
+}
+
+/** Resultado de devolver um item da Lixeira ao lugar. */
+export interface RestoreDto {
+  id: string
+  status: 'restored' | 'not_in_trash' | 'occupied' | 'failed' | 'unknown'
+  /** Mensagem do sistema quando `failed`. */
+  detail: string | null
+}
 
 /** Resultado da busca de duplicados (só leitura). `keep` nunca vira candidato. */
 export interface DuplicatesDto {
@@ -181,6 +252,8 @@ export type CauseCode =
   | 'too_broad'
   | 'protected'
   | 'uninstall_unsupported'
+  | 'in_use'
+  | 'trash_unsupported'
   | 'io'
   | 'exit'
 

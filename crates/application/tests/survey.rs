@@ -33,6 +33,48 @@ fn walker() -> FakeWalker {
 }
 
 #[test]
+fn survey_soma_por_tipo_e_guarda_os_maiores_arquivos_do_volume_inteiro() {
+    const MIB: u64 = 1024 * 1024;
+    let walker = FakeWalker::with(&[
+        (r"C:\Users\u\Videos\a.mp4", 900 * MIB, 900 * MIB),
+        (r"C:\isos\b.iso", 500 * MIB, 500 * MIB),
+        (r"C:\Windows\x.dll", 300, 300),
+        (r"C:\dev\loja\node_modules\r\i.js", 2 * MIB, 2 * MIB),
+    ]);
+    let report = SurveyService::new(
+        &walker,
+        &volume(10_000 * MIB, 1_000 * MIB),
+        &RecordingProgress::default(),
+    )
+    .run(&request(1))
+    .unwrap();
+    let types: Vec<(&str, u64)> = report
+        .types
+        .iter()
+        .map(|t| (t.category.code(), t.bytes.bytes()))
+        .collect();
+    assert_eq!(
+        types,
+        [
+            ("video", 900 * MIB),
+            ("disk_image", 500 * MIB),
+            ("code", 2 * MIB),
+            ("system", 300)
+        ]
+    );
+    // Fora do perfil também; abaixo de 1 MiB não.
+    let top: Vec<&str> = report.top_files.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(
+        top,
+        [
+            r"C:\Users\u\Videos\a.mp4",
+            r"C:\isos\b.iso",
+            r"C:\dev\loja\node_modules\r\i.js"
+        ]
+    );
+}
+
+#[test]
 fn survey_aggregates_roots_children_profile_and_cloud_in_one_walk() {
     let progress = RecordingProgress::default();
     let report = SurveyService::new(&walker(), &volume(10_000, 1_000), &progress)

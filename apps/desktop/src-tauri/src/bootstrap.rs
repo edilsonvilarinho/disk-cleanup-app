@@ -16,14 +16,16 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 
 use disk_cleanup_application::Environment;
 use disk_cleanup_infrastructure::{
-    catalog_for, exclusions_for, FsActionRunner, FsProjectFinder, JwalkFileWalker,
-    RegistryOrphanFinder, SkillPlanJsonCodec, SnapshotEnvironment, StdContentHasher,
-    SysinfoVolumeInfo, TomlCatalogRepository, WalkerPathInspector,
+    catalog_for, exclusions_for, FsActionRunner, FsProjectFinder, FsSystemSpace, FsTidyFinder,
+    JwalkFileWalker, RegistryOrphanFinder, SkillPlanJsonCodec, SnapshotEnvironment, SpaceRoots,
+    StdContentHasher, SysinfoProcessProbe, SysinfoVolumeInfo, SystemTrashBin,
+    TomlCatalogRepository, WalkerPathInspector,
 };
 
 use crate::dto::{
-    ApprovalDto, ClassificationDto, DuplicatesDto, PlanDto, ReportDto, RuleCheckDto, StepDto,
-    SurveyDto, SurveyRequestDto, SystemInfoDto, TierRunDto, UserCustomizationDto, VolumeDto,
+    ApprovalDto, ClassificationDto, DuplicatesDto, MountedVolumeDto, PlanDto, ReportDto,
+    RestoreDto, RestorePointDto, RuleCheckDto, SimulationDto, SpaceItemDto, StepDto, SurveyDto,
+    SurveyRequestDto, SystemInfoDto, TidyDto, TierRunDto, UserCustomizationDto, VolumeDto,
 };
 use crate::error::ErrorDto;
 use crate::export;
@@ -178,6 +180,46 @@ fn set_background(
     Ok(())
 }
 
+/// Pastas vazias (só Área de Trabalho e Downloads) e atalhos quebrados (também
+/// Documentos e Menu Iniciar). Somente leitura.
+#[tauri::command]
+async fn find_tidy(app: AppHandle) -> Result<TidyDto, ErrorDto> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let env = SnapshotEnvironment::from_process();
+        let home = env.var(if OS == "windows" {
+            "USERPROFILE"
+        } else {
+            "HOME"
+        });
+        let under = |base: &Option<String>, name: &str| {
+            base.as_ref()
+                .map(|b| std::path::Path::new(b).join(name).display().to_string())
+        };
+        let scratch: Vec<String> = ["Desktop", "Downloads"]
+            .iter()
+            .filter_map(|d| under(&home, d))
+            .collect();
+        let mut links: Vec<String> = under(&home, "Documents").into_iter().collect();
+        links.extend(under(
+            &env.var("APPDATA"),
+            r"Microsoft\Windows\Start Menu\Programs",
+        ));
+        let session = app.state::<Session>();
+        Ok(service::find_tidy(
+            &session,
+            &FsTidyFinder::default(),
+            &FsTidyFinder {
+                empty_folders: false,
+                ..FsTidyFinder::default()
+            },
+            &scratch,
+            &links,
+        ))
+    })
+    .await
+    .map_err(join_error)?
+}
+
 #[tauri::command]
 fn check_rule(extra_exclusions: Vec<String>, path: String) -> Result<RuleCheckDto, ErrorDto> {
     let env = SnapshotEnvironment::from_process();
@@ -201,6 +243,7 @@ async fn classify(
         let env = SnapshotEnvironment::from_process();
         let session = app.state::<Session>();
         let finder = FsProjectFinder::default();
+        let trash = trash_bin();
         service::classify_custom(
             &session,
             &catalog_for(OS)?,
@@ -208,16 +251,24 @@ async fn classify(
             &WalkerPathInspector::new(JwalkFileWalker),
             exclusions_for(OS, &env),
             &extra_exclusions,
-            Some(service::ProjectSearch {
-                finder: &finder,
-                roots: &project_roots,
-            }),
-            Some(&RegistryOrphanFinder::default()),
+            service::ClassifyPorts {
+                projects: Some(service::ProjectSearch {
+                    finder: &finder,
+                    roots: &project_roots,
+                }),
+                orphans: Some(&RegistryOrphanFinder::default()),
+                processes: Some(&SysinfoProcessProbe),
+                trash: Some(&trash),
+            },
             &customization,
         )
     })
     .await
     .map_err(join_error)?
+}
+
+fn trash_bin() -> SystemTrashBin<WalkerPathInspector<JwalkFileWalker>> {
+    SystemTrashBin::new(WalkerPathInspector::new(JwalkFileWalker))
 }
 
 #[tauri::command]
@@ -240,6 +291,29 @@ fn approve_plan(
 }
 
 #[tauri::command]
+async fn simulate_plan(
+    app: AppHandle,
+    disposals: BTreeMap<String, String>,
+) -> Result<Vec<SimulationDto>, ErrorDto> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let guard = service::safety_guard(&SnapshotEnvironment::from_process());
+        let trash = trash_bin();
+        service::simulate_plan(
+            &app.state::<Session>(),
+            &WalkerPathInspector::new(JwalkFileWalker),
+            &guard,
+            service::SimulationPorts {
+                processes: Some(&SysinfoProcessProbe),
+                trash: Some(&trash),
+            },
+            &disposals,
+        )
+    })
+    .await
+    .map_err(join_error)?
+}
+
+#[tauri::command]
 fn preview_tier(session: State<'_, Session>, tier: String) -> Result<Vec<StepDto>, ErrorDto> {
     let guard = service::safety_guard(&SnapshotEnvironment::from_process());
     service::preview_tier(
@@ -259,17 +333,113 @@ async fn execute_tier(app: AppHandle, tier: String) -> Result<TierRunDto, ErrorD
             let _ = app.emit(EXECUTION_EVENT, event);
         });
         let session = app.state::<Session>();
-        service::execute_tier(
+        let trash = trash_bin();
+        service::execute_tier_with(
             &session,
             &FsActionRunner::default(),
             &SysinfoVolumeInfo,
             &guard,
             &progress,
+            service::ExecutePorts {
+                processes: Some(&SysinfoProcessProbe),
+                trash: Some(&trash),
+            },
             &tier,
         )
     })
     .await
     .map_err(join_error)?
+}
+
+#[tauri::command]
+async fn restore_from_trash(app: AppHandle, ids: Vec<String>) -> Result<Vec<RestoreDto>, ErrorDto> {
+    tauri::async_runtime::spawn_blocking(move || {
+        service::restore_from_trash(&app.state::<Session>(), &trash_bin(), &ids)
+    })
+    .await
+    .map_err(join_error)?
+}
+
+/// Única coisa que o app roda elevado: criar um ponto de restauração. UAC sob
+/// demanda, sem processo auxiliar e sem nenhum argumento vindo da interface.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn run_elevated_restore_point() -> service::ElevatedOutcome {
+    use std::os::windows::ffi::OsStrExt;
+
+    use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_CANCELLED};
+    use windows_sys::Win32::System::Threading::{
+        GetExitCodeProcess, WaitForSingleObject, INFINITE,
+    };
+    use windows_sys::Win32::UI::Shell::{
+        ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE;
+
+    let wide = |s: &str| -> Vec<u16> {
+        std::ffi::OsStr::new(s)
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect()
+    };
+    let (verb, file, params) = (
+        wide("runas"),
+        wide("powershell.exe"),
+        wide(service::RESTORE_POINT_ARGS),
+    );
+    // SAFETY: estrutura C de dados simples; zero é um valor válido para todos os campos.
+    let mut info: SHELLEXECUTEINFOW = unsafe { std::mem::zeroed() };
+    info.cbSize = u32::try_from(std::mem::size_of::<SHELLEXECUTEINFOW>()).unwrap_or(u32::MAX);
+    info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
+    info.lpVerb = verb.as_ptr();
+    info.lpFile = file.as_ptr();
+    info.lpParameters = params.as_ptr();
+    info.nShow = SW_HIDE;
+    // SAFETY: `info` e as strings (terminadas em NUL) vivem até o fim da chamada.
+    if unsafe { ShellExecuteExW(&mut info) } == 0 {
+        // SAFETY: último erro da thread atual, sem pré-condições.
+        let error = unsafe { GetLastError() };
+        return if error == ERROR_CANCELLED {
+            service::ElevatedOutcome::Cancelled
+        } else {
+            service::ElevatedOutcome::Failed(format!("{error}"))
+        };
+    }
+    let mut code: u32 = 1;
+    // SAFETY: `hProcess` veio do ShellExecuteExW com SEE_MASK_NOCLOSEPROCESS e é
+    // fechado uma única vez aqui; `code` é um u32 válido.
+    unsafe {
+        WaitForSingleObject(info.hProcess, INFINITE);
+        GetExitCodeProcess(info.hProcess, &mut code);
+        CloseHandle(info.hProcess);
+    }
+    service::ElevatedOutcome::Exited(code)
+}
+
+#[cfg(not(windows))]
+fn run_elevated_restore_point() -> service::ElevatedOutcome {
+    service::ElevatedOutcome::Unsupported
+}
+
+/// Cria um ponto de restauração do Windows (UAC). Fora do Windows: `unsupported`.
+#[tauri::command]
+async fn create_restore_point() -> Result<RestorePointDto, ErrorDto> {
+    tauri::async_runtime::spawn_blocking(|| {
+        service::restore_point_result(run_elevated_restore_point())
+    })
+    .await
+    .map_err(join_error)
+}
+
+#[tauri::command]
+fn list_volumes() -> Vec<MountedVolumeDto> {
+    service::list_volumes(disk_cleanup_infrastructure::mounted_volumes())
+}
+
+#[tauri::command]
+fn system_space() -> Vec<SpaceItemDto> {
+    let env = SnapshotEnvironment::from_process();
+    service::system_space(&FsSystemSpace::new(SpaceRoots::for_os(OS, &env)))
 }
 
 #[tauri::command]
@@ -315,6 +485,59 @@ async fn save_png(app: AppHandle, request: Request<'_>) -> Result<Option<String>
         let path = export::with_png_extension(&chosen.into_path().map_err(|e| write_error(&e))?);
         std::fs::write(&path, &bytes).map_err(|e| write_error(&e))?;
         Ok(Some(path.display().to_string()))
+    })
+    .await
+    .map_err(join_error)?
+}
+
+/// Grava JSON/CSV onde o usuário escolher no "Salvar como". `Ok(None)` = cancelou.
+/// A WebView manda o formato, o nome sugerido e o texto; o caminho vem do diálogo.
+#[tauri::command]
+async fn save_text(
+    app: AppHandle,
+    format: String,
+    file_name: String,
+    content: String,
+) -> Result<Option<String>, ErrorDto> {
+    let format: export::TextFormat = format.parse()?;
+    export::validate_text(format, &content)?;
+    let name = export::suggested_text_name(Some(&file_name), format);
+    let write_error = |e: &dyn std::fmt::Display| ErrorDto::new("export_write").with("detail", e);
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(chosen) = app
+            .dialog()
+            .file()
+            .set_file_name(&name)
+            .add_filter(format.extension().to_uppercase(), &[format.extension()])
+            .blocking_save_file()
+        else {
+            return Ok(None);
+        };
+        let path =
+            export::with_text_extension(&chosen.into_path().map_err(|e| write_error(&e))?, format);
+        std::fs::write(&path, content.as_bytes()).map_err(|e| write_error(&e))?;
+        Ok(Some(path.display().to_string()))
+    })
+    .await
+    .map_err(join_error)?
+}
+
+/// Abre um JSON escolhido no diálogo "Abrir" e devolve o texto. `Ok(None)` = cancelou.
+#[tauri::command]
+async fn open_json(app: AppHandle) -> Result<Option<String>, ErrorDto> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(chosen) = app
+            .dialog()
+            .file()
+            .add_filter("JSON", &["json"])
+            .blocking_pick_file()
+        else {
+            return Ok(None);
+        };
+        let path = chosen
+            .into_path()
+            .map_err(|e| ErrorDto::new("import_read").with("detail", e))?;
+        export::read_import_json(&path).map(Some)
     })
     .await
     .map_err(join_error)?
@@ -450,15 +673,23 @@ pub fn run(context: tauri::Context<tauri::Wry>) {
             classify,
             check_rule,
             find_duplicates,
+            find_tidy,
             volume_usage,
             set_background,
             build_plan,
             approve_plan,
             preview_tier,
             execute_tier,
+            restore_from_trash,
+            simulate_plan,
+            system_space,
+            list_volumes,
+            create_restore_point,
             report,
             print_page,
             save_png,
+            save_text,
+            open_json,
             app_version,
             check_update,
             download_update,

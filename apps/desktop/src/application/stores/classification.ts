@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { markRaw } from 'vue'
-import type { CandidateDto, ClassificationDto, DuplicatesDto, Tier } from '../../domain/models'
-import { countByTier, defaultSelection, isIdleEnough, selectionTotal, toggle, toggleTier, totalsByTier } from '../../domain/selection'
+import type { CandidateDto, ClassificationDto, DuplicatesDto, TidyDto, Tier } from '../../domain/models'
+import { countByTier, defaultSelection, isIdleEnough, isUserData, selectionTotal, toggle, toggleTier, totalsByTier } from '../../domain/selection'
 import { errorInfo, type ErrorInfo } from '../../i18n/i18n'
 import { EMPTY_CLASSIFY_REQUEST, type ClassifyRequest } from '../gateway'
 import type { AsyncStatus } from './survey'
@@ -18,6 +18,8 @@ export const useClassificationStore = defineStore('classification', {
     error: null as ErrorInfo | null,
     duplicates: null as DuplicatesDto | null,
     duplicatesStatus: 'idle' as AsyncStatus,
+    tidy: null as TidyDto | null,
+    tidyStatus: 'idle' as AsyncStatus,
   }),
   getters: {
     candidates: (state): CandidateDto[] => state.report?.candidates ?? [],
@@ -66,11 +68,31 @@ export const useClassificationStore = defineStore('classification', {
         this.duplicatesStatus = 'error'
       }
     },
+    /** Procura pastas vazias e atalhos quebrados e reclassifica mantendo a seleção. */
+    async findTidy(request: ClassifyRequest = EMPTY_CLASSIFY_REQUEST, minIdleDays = 90) {
+      this.tidyStatus = 'running'
+      this.error = null
+      try {
+        this.tidy = markRaw(await this.gateway.findTidy())
+        const kept = [...this.selected]
+        await this.load(request, minIdleDays)
+        this.selected = this.candidates.filter((c) => kept.includes(c.id)).map((c) => c.id)
+        this.tidyStatus = 'done'
+      } catch (e) {
+        this.error = errorInfo(e)
+        this.tidyStatus = 'error'
+      }
+    },
     /** Remarca só os projetos pela idade mínima; o resto da seleção fica. */
     applyMinIdle(minIdleDays: number) {
       this.selected = this.candidates
         .filter((c) => (c.project === null ? this.selected.includes(c.id) : !c.blocked && isIdleEnough(c, minIdleDays)))
         .map((c) => c.id)
+    },
+    /** Troca a seleção (perfil aplicado); o que é dado do usuário marcado à mão fica. */
+    applySelection(ids: string[]) {
+      const manual = this.candidates.filter((c) => isUserData(c) && this.selected.includes(c.id)).map((c) => c.id)
+      this.selected = [...ids, ...manual]
     },
     toggle(id: string) {
       this.selected = toggle(this.selected, id)

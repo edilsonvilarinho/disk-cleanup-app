@@ -13,10 +13,18 @@ import type {
   ErrorDto,
   RuleCheckDto,
   ExclusionDto,
+  FileDto,
+  TypeDto,
   ExecutionEventDto,
   ItemResultDto,
   PlanDto,
   ReportDto,
+  RestoreDto,
+  SimulationDto,
+  SpaceItemDto,
+  TidyDto,
+  RestorePointDto,
+  MountedVolumeDto,
   ScanProgressDto,
   StepDto,
   SurveyDto,
@@ -104,6 +112,29 @@ const PROJECTS: CandidateDto[] = [
   project('site-pessoal', 'node_modules', 0.6, 12, text('npm/pnpm/yarn install recria', 'npm/pnpm/yarn install recreates it')),
 ]
 
+const DEMO_TYPES: TypeDto[] = [
+  { category: 'system', bytes: gb(213.3), files: 410_000, extensions: [{ name: '.dll', bytes: gb(61) }, { name: '.sys', bytes: gb(38.7) }, { name: '.exe', bytes: gb(22.4) }] },
+  { category: 'video', bytes: gb(58.2), files: 340, extensions: [{ name: '.mp4', bytes: gb(41) }, { name: '.mkv', bytes: gb(12.3) }, { name: '.mov', bytes: gb(4.9) }] },
+  { category: 'disk_image', bytes: gb(44.7), files: 6, extensions: [{ name: '.vhdx', bytes: gb(30.1) }, { name: '.iso', bytes: gb(14.6) }] },
+  { category: 'code', bytes: gb(39.4), files: 620_000, extensions: [{ name: 'node_modules', bytes: gb(18.2) }, { name: 'target', bytes: gb(14.9) }, { name: '.venv', bytes: gb(6.3) }] },
+  { category: 'image', bytes: gb(21.8), files: 18_204, extensions: [{ name: '.jpg', bytes: gb(11.2) }, { name: '.png', bytes: gb(6.1) }, { name: '.nef', bytes: gb(4.5) }] },
+  { category: 'archive', bytes: gb(18.9), files: 412, extensions: [{ name: '.zip', bytes: gb(12.4) }, { name: '.7z', bytes: gb(4.2) }, { name: '.tar', bytes: gb(2.3) }] },
+  { category: 'document', bytes: gb(6.1), files: 3_920, extensions: [{ name: '.pdf', bytes: gb(4.4) }, { name: '.docx', bytes: gb(1.2) }] },
+  { category: 'other', bytes: gb(45.2), files: 210_000, extensions: [{ name: '', bytes: gb(22.4) }, { name: '.bin', bytes: gb(9.8) }] },
+]
+
+const NOW_SECS = 1_795_000_000
+const DEMO_TOP_FILES: FileDto[] = [
+  { path: '%LOCALAPPDATA%\\Docker\\wsl\\disk\\docker_data.vhdx', bytes: gb(64), modified: NOW_SECS },
+  { path: '%USERPROFILE%\\Downloads\\Win11_24H2_x64.iso', bytes: gb(5.8), modified: NOW_SECS - 150 * 86_400 },
+  { path: '%USERPROFILE%\\Downloads\\ubuntu-22.04.4-desktop-amd64.iso', bytes: gb(4.9), modified: NOW_SECS - 420 * 86_400 },
+  { path: '%USERPROFILE%\\Videos\\gravacao-reuniao-2025-03.mp4', bytes: gb(3.6), modified: NOW_SECS - 240 * 86_400 },
+  { path: '%USERPROFILE%\\Downloads\\VisualStudioSetup-offline.zip', bytes: gb(2.9), modified: NOW_SECS - 730 * 86_400 },
+  { path: 'D:\\backups\\backup-celular-2024.tar', bytes: gb(2.2), modified: NOW_SECS - 330 * 86_400 },
+  { path: '%USERPROFILE%\\Desktop\\fotos-viagem-2024.zip', bytes: gb(1.7), modified: NOW_SECS - 120 * 86_400 },
+  { path: '%USERPROFILE%\\Videos\\cursos\\aula-rust-04.mp4', bytes: gb(1.2), modified: NOW_SECS - 31 * 86_400 },
+]
+
 const DEMO_DUPLICATES = [
   {
     size: 5.8,
@@ -138,6 +169,9 @@ const CANDIDATES: CandidateDto[] = [
   }),
   candidate('chrome-ondevice-model', text('Chrome — modelo on-device', 'Chrome — on-device model'), 'A', 3.9,
     '%LOCALAPPDATA%\\Google\\Chrome\\User Data\\OptGuideOnDeviceModel'),
+  candidate('chrome-cache', text('Chrome — Cache'), 'A', 1.4, '%LOCALAPPDATA%\Google\Chrome\User Data\Default\Cache', {
+    blocked: { code: 'in_use', value: 'chrome.exe' },
+  }),
   candidate('windows-update-download', text('Windows Update — Download'), 'A', 5.3, 'C:\\Windows\\SoftwareDistribution\\Download', {
     note: text('requer administrador', 'requires administrator'),
   }),
@@ -178,6 +212,8 @@ export class DemoGateway implements DiskCleanupGateway {
   private disposals: Partial<Record<Tier, Disposal>> = {}
   /** Regras próprias, projetos dos perfis ligados e duplicados, da última classificação. */
   private custom: CandidateDto[] = []
+  /** Busca de arrumação feita: a classificação passa a incluir os itens. */
+  private tidy = false
   private dups: typeof DEMO_DUPLICATES = []
   private runs: TierRunDto[] = []
   private free = INITIAL_FREE
@@ -251,6 +287,8 @@ export class DemoGateway implements DiskCleanupGateway {
       unattributedBytes: gb(56.4),
       elapsedMs: this.delayMs * SCAN_STEPS.length,
       tree: DEMO_TREE,
+      types: DEMO_TYPES,
+      topFiles: DEMO_TOP_FILES,
     }
   }
 
@@ -281,7 +319,32 @@ export class DemoGateway implements DiskCleanupGateway {
           }),
         ]
       : []
-    this.custom = [...own, ...projects, ...dups, ...orphans]
+    const trash =
+      request.trashMinAgeDays === null
+        ? []
+        : [
+            candidate('trash-old', text('Lixeira · itens antigos', 'Recycle Bin · old items'), 'C', request.trashMinAgeDays >= 90 ? 3.8 : 6.2, String(request.trashMinAgeDays), {
+              kind: 'trash',
+              origin: 'trash',
+              risk: 'low',
+              note: text('itens antigos na Lixeira · apagados de vez', 'old items in the Recycle Bin · deleted for good'),
+            }),
+          ]
+    const tidy = this.tidy
+      ? [
+          candidate('tidy:%USERPROFILE%\\Downloads\\extraido', text('extraido'), 'D', 0, '%USERPROFILE%\\Downloads\\extraido', {
+            origin: 'tidy',
+            risk: 'low',
+            note: text('pasta vazia', 'empty folder'),
+          }),
+          candidate('tidy:%USERPROFILE%\\Desktop\\Jogo antigo.lnk', text('Jogo antigo.lnk'), 'D', 0.000002, '%USERPROFILE%\\Desktop\\Jogo antigo.lnk', {
+            origin: 'tidy',
+            risk: 'low',
+            note: text('atalho quebrado: D:\\Games\\Antigo\\launcher.exe não existe', 'broken shortcut: D:\\Games\\Antigo\\launcher.exe does not exist'),
+          }),
+        ]
+      : []
+    this.custom = [...own, ...projects, ...dups, ...orphans, ...trash, ...tidy]
     const extra = this.extra.map((pattern) => ({ pattern, reason: text('excluída nas Configurações', 'excluded in Settings') }))
     const isExcluded = (c: CandidateDto) => this.extra.some((p) => c.target.toLowerCase().startsWith(p.toLowerCase()))
     const candidates = [...CANDIDATES, ...this.custom, ...FILES].filter((c) => !isExcluded(c))
@@ -397,6 +460,52 @@ export class DemoGateway implements DiskCleanupGateway {
     }
     this.runs.push(run)
     return run
+  }
+
+  /** Demo: caminho sai ou vai para a Lixeira conforme o destino; comando roda. */
+  async simulatePlan(disposals: Partial<Record<Tier, Disposal>>): Promise<SimulationDto[]> {
+    if (this.planned.length === 0) throw fail('plan_required')
+    return this.planned.map((c) => {
+      const disposal = disposals[c.tier] ?? (c.tier === 'A' ? 'permanent' : 'trash')
+      const outcome = c.kind === 'command' ? 'run' : c.kind === 'trash' ? 'empty_trash' : disposal === 'trash' ? 'trash' : 'remove'
+      return { id: c.id, tier: c.tier, outcome, estimatedBytes: c.sizeBytes, nowBytes: outcome === 'run' ? null : c.sizeBytes, cause: null }
+    })
+  }
+
+  async findTidy(): Promise<TidyDto> {
+    await this.wait()
+    this.tidy = true
+    return { emptyFolders: 1, brokenShortcuts: 1 }
+  }
+
+  async listVolumes(): Promise<MountedVolumeDto[]> {
+    return [
+      { root: 'C:\\', fileSystem: 'NTFS', totalBytes: TOTAL, freeBytes: INITIAL_FREE, removable: false, media: 'ssd' },
+      { root: 'D:\\', fileSystem: 'NTFS', totalBytes: gb(1863), freeBytes: gb(653), removable: false, media: 'hdd' },
+      { root: 'E:\\', fileSystem: 'exFAT', totalBytes: gb(119), freeBytes: gb(78), removable: true, media: 'unknown' },
+    ]
+  }
+
+  async createRestorePoint(): Promise<RestorePointDto> {
+    await this.wait()
+    return { status: 'created', detail: null }
+  }
+
+  async systemSpace(): Promise<SpaceItemDto[]> {
+    await this.wait()
+    return [
+      { kind: 'wsl_disk', path: '%LOCALAPPDATA%\\wsl\\{a3f1}\\ext4.vhdx', sizeBytes: gb(118) },
+      { kind: 'docker_disk', path: '%LOCALAPPDATA%\\Docker\\wsl\\disk\\docker_data.vhdx', sizeBytes: gb(64) },
+      { kind: 'hibernation', path: 'C:\\hiberfil.sys', sizeBytes: gb(6.4) },
+      { kind: 'pagefile', path: 'C:\\pagefile.sys', sizeBytes: gb(6) },
+      { kind: 'restore_points', path: '', sizeBytes: null },
+    ]
+  }
+
+  /** Demo: o que foi para a Lixeira volta; o resto não foi para lá. */
+  async restoreFromTrash(ids: string[]): Promise<RestoreDto[]> {
+    const trashed = new Set(this.runs.flatMap((r) => r.items.filter((i) => i.trashedBytes > 0).map((i) => i.id)))
+    return ids.map((id) => ({ id, status: trashed.has(id) ? ('restored' as const) : ('unknown' as const), detail: null }))
   }
 
   async report(): Promise<ReportDto> {

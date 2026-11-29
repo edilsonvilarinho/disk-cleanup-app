@@ -62,6 +62,10 @@ describe('TauriExporter', () => {
     const bytes = new Uint8Array([137])
     expect(await exporter.savePng(bytes, 'r.png')).toBe('C:\r.png')
     expect(invoke).toHaveBeenCalledWith('save_png', bytes, { headers: { [FILE_NAME_HEADER]: 'r.png' } })
+    await exporter.saveText('csv', 'a;b', 'v.csv')
+    expect(invoke).toHaveBeenCalledWith('save_text', { format: 'csv', fileName: 'v.csv', content: 'a;b' })
+    await exporter.openJson()
+    expect(invoke).toHaveBeenCalledWith('open_json')
   })
 })
 
@@ -80,5 +84,31 @@ describe('BrowserExporter', () => {
     expect(await exporter.savePng(new Uint8Array([3]), 'r.png')).toBe('r.png')
     expect(click).toHaveBeenCalled()
     expect(revoke).toHaveBeenCalledWith('blob:x')
+    expect(await exporter.saveText('json', '{}', 'c.json')).toBe('c.json')
+    expect(await exporter.saveText('csv', 'a', 'v.csv')).toBe('v.csv')
+  })
+
+  it('abre JSON pelo seletor de arquivo; fechar sem escolher devolve null', async () => {
+    const exporter = new BrowserExporter({ print: vi.fn() })
+    const input = (files: File[] | null) => {
+      const el = document.createElement('input')
+      vi.spyOn(el, 'click').mockImplementation(() => {
+        Object.defineProperty(el, 'files', { value: files })
+        if (files) el.onchange?.(new Event('change'))
+        else el.oncancel?.(new Event('cancel'))
+      })
+      return el
+    }
+    const file = new File(['{"a":1}'], 'c.json', { type: 'application/json' })
+    expect(await exporter.openJson(() => input([file]))).toBe('{"a":1}')
+    expect(await exporter.openJson(() => input([]))).toBeNull()
+    expect(await exporter.openJson(() => input(null))).toBeNull()
+    // Sem fábrica: cria o <input type="file"> do documento.
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (this: HTMLInputElement) {
+      expect(this.type).toBe('file')
+      this.oncancel?.(new Event('cancel'))
+    })
+    expect(await exporter.openJson()).toBeNull()
+    click.mockRestore()
   })
 })

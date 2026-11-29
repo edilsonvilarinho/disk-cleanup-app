@@ -1,14 +1,15 @@
+use std::collections::BTreeMap;
 use std::fmt;
 
 use disk_cleanup_domain::{
-    belongs_to_installed, path_components, Action, Availability, ByteSize, Candidate,
-    ExclusionList, LargeFile, LocalizedText, Risk, Tier, ToolchainGuard,
+    belongs_to_installed, first_running, path_components, Action, Availability, BlockReason,
+    ByteSize, Candidate, ExclusionList, LargeFile, LocalizedText, Risk, Tier, ToolchainGuard,
 };
 
 use crate::{
     expand_template, AppError, Catalog, CatalogRepository, CatalogRule, DuplicateGroup,
-    Environment, FoundArtifact, OrphanFinder, PathInspector, ProjectFinder, ProjectProfile,
-    RuleTarget,
+    Environment, FoundArtifact, OrphanFinder, PathInspector, ProcessProbe, ProjectFinder,
+    ProjectProfile, RuleTarget, TidyItem, TidyKind, TrashBin, TrashInfo,
 };
 
 /// Por que uma regra do catálogo não virou candidato.
@@ -87,6 +88,13 @@ pub struct ClassificationReport {
     pub large_files: Vec<LargeFileInfo>,
     pub duplicates: Vec<DuplicateInfo>,
     pub orphans: Vec<OrphanInfo>,
+    /// `id` do candidato → executáveis que o usam. A execução checa de novo
+    /// antes de cada item: o app pode abrir entre a aprovação e a remoção.
+    pub watched_processes: BTreeMap<String, Vec<String>>,
+    /// Itens antigos da Lixeira oferecidos, quando há.
+    pub trash: Option<TrashInfo>,
+    /// `id` dos candidatos de arrumação (pasta vazia, atalho quebrado).
+    pub tidy: Vec<String>,
 }
 
 impl ClassificationReport {
@@ -111,6 +119,9 @@ pub struct ClassifyService<'a> {
     disabled_profiles: &'a [String],
     duplicates: &'a [DuplicateGroup],
     orphans: Option<&'a dyn OrphanFinder>,
+    processes: Option<&'a dyn ProcessProbe>,
+    trash: Option<(&'a dyn TrashBin, u64, u32)>,
+    tidy: &'a [TidyItem],
 }
 
 /// Exclusões efetivas: obrigatórias + pastas das Configurações + catálogo.
@@ -149,7 +160,29 @@ impl<'a> ClassifyService<'a> {
             disabled_profiles: &[],
             duplicates: &[],
             orphans: None,
+            processes: None,
+            trash: None,
+            tidy: &[],
         }
+    }
+
+    /// Pastas vazias e atalhos quebrados (da última busca) como candidatos do tier D.
+    pub fn with_tidy(mut self, items: &'a [TidyItem]) -> Self {
+        self.tidy = items;
+        self
+    }
+
+    /// Oferece como candidato do tier C o que está na Lixeira há
+    /// `min_age_days`+ dias. `now_secs`: agora em segundos Unix.
+    pub fn with_trash(mut self, bin: &'a dyn TrashBin, now_secs: u64, min_age_days: u32) -> Self {
+        self.trash = Some((bin, now_secs, min_age_days));
+        self
+    }
+
+    /// Bloqueia as regras cujo programa está aberto agora (`processes` do catálogo).
+    pub fn with_processes(mut self, probe: &'a dyn ProcessProbe) -> Self {
+        self.processes = Some(probe);
+        self
     }
 
     /// Procura pastas de apps desinstalados nas `orphan_roots` do catálogo.
@@ -200,6 +233,7 @@ impl<'a> ClassifyService<'a> {
         let catalog = self.catalog.load()?;
         let exclusions = effective_exclusions(&catalog, self.env, baseline, extra);
         let guard = ToolchainGuard::new(self.env.vars(), self.env.path_entries());
+        let running = self.processes.map(|p| p.running()).unwrap_or_default();
 
         let mut report = ClassificationReport {
             candidates: Vec::new(),
@@ -209,10 +243,20 @@ impl<'a> ClassifyService<'a> {
             large_files: Vec::new(),
             duplicates: Vec::new(),
             orphans: Vec::new(),
+            watched_processes: BTreeMap::new(),
+            trash: None,
+            tidy: Vec::new(),
         };
         for rule in catalog.rules.iter().chain(self.user_rules) {
-            match self.evaluate(rule, &report.exclusions, &guard) {
-                Ok(candidate) => report.candidates.push(candidate),
+            match self.evaluate(rule, &report.exclusions, &guard, &running) {
+                Ok(candidate) => {
+                    if !rule.processes.is_empty() {
+                        report
+                            .watched_processes
+                            .insert(rule.id.clone(), rule.processes.clone());
+                    }
+                    report.candidates.push(candidate);
+                }
                 Err(reason) => report.skipped.push(SkippedRule {
                     id: rule.id.clone(),
                     reason,
@@ -272,6 +316,8 @@ impl<'a> ClassifyService<'a> {
             }
         }
         self.find_orphans(&catalog, &mut report, &guard);
+        self.find_old_trash(&mut report);
+        self.add_tidy(&mut report, &guard);
         let (files, now) = self.large_files;
         for file in files {
             let id = format!("file:{}", file.path);
@@ -383,6 +429,77 @@ impl<'a> ClassifyService<'a> {
         }
     }
 
+    fn add_tidy(&self, report: &mut ClassificationReport, guard: &ToolchainGuard) {
+        for item in self.tidy {
+            let id = format!("tidy:{}", item.path);
+            if let Some(ex) = report.exclusions.conflicting(&item.path) {
+                report.skipped.push(SkippedRule {
+                    id,
+                    reason: SkipReason::Excluded(ex.reason.clone()),
+                });
+                continue;
+            }
+            let availability = match guard.blocking_reason(&item.path, &[]) {
+                Some(reason) => Availability::Blocked { reason },
+                None => Availability::Selectable,
+            };
+            let note = match &item.kind {
+                TidyKind::EmptyFolder => LocalizedText::new("pasta vazia", "empty folder"),
+                TidyKind::BrokenShortcut { target } => LocalizedText::new(
+                    &format!("atalho quebrado: {target} não existe"),
+                    &format!("broken shortcut: {target} does not exist"),
+                ),
+            };
+            report.tidy.push(id.clone());
+            report.candidates.push(Candidate {
+                id,
+                label: LocalizedText::same(&path_components(&item.path).pop().unwrap_or_default()),
+                tier: Tier::D,
+                action: Action::RemovePath {
+                    path: item.path.clone(),
+                },
+                size: item.size,
+                risk: Risk::Low,
+                note,
+                availability,
+            });
+        }
+    }
+
+    /// Lixeira indisponível (macOS, erro do sistema) não é notícia: some.
+    fn find_old_trash(&self, report: &mut ClassificationReport) {
+        let Some((bin, now, min_age_days)) = self.trash else {
+            return;
+        };
+        let Ok(entries) = bin.list() else {
+            return;
+        };
+        let old = crate::old_entries(&entries, now, min_age_days);
+        if old.is_empty() {
+            return;
+        }
+        let id = "trash-old".to_string();
+        let count = old.len();
+        report.trash = Some(TrashInfo {
+            id: id.clone(),
+            count,
+            min_age_days,
+        });
+        report.candidates.push(Candidate {
+            id,
+            label: LocalizedText::new("Lixeira · itens antigos", "Recycle Bin · old items"),
+            tier: Tier::C,
+            action: Action::EmptyTrash { min_age_days },
+            size: old.iter().map(|e| e.size).sum(),
+            risk: Risk::Low,
+            note: LocalizedText::new(
+                &format!("{count} itens na Lixeira há mais de {min_age_days} dias · apagados de vez"),
+                &format!("{count} items in the Recycle Bin for over {min_age_days} days · deleted for good"),
+            ),
+            availability: Availability::Selectable,
+        });
+    }
+
     fn find_projects(&self, catalog: &Catalog) -> Vec<FoundArtifact> {
         let Some((finder, extra)) = &self.projects else {
             return Vec::new();
@@ -453,6 +570,7 @@ impl<'a> ClassifyService<'a> {
         rule: &CatalogRule,
         exclusions: &ExclusionList,
         guard: &ToolchainGuard,
+        running: &[String],
     ) -> Result<Candidate, SkipReason> {
         let measured = expand_template(rule.target.measured_template(), self.env)
             .map_err(SkipReason::UnresolvedVariable)?;
@@ -477,7 +595,14 @@ impl<'a> ClassifyService<'a> {
                 command: command.clone(),
             },
         };
-        let availability = match guard.blocking_reason(&measured, &rule.watch_env) {
+        // Toolchain primeiro: é o bloqueio que fechar um programa não resolve.
+        let reason = guard
+            .blocking_reason(&measured, &rule.watch_env)
+            .or_else(|| {
+                first_running(&rule.processes, running)
+                    .map(|process| BlockReason::InUse { process })
+            });
+        let availability = match reason {
             Some(reason) => Availability::Blocked { reason },
             None => Availability::Selectable,
         };

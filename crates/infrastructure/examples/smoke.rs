@@ -5,7 +5,7 @@ use std::time::Instant;
 use disk_cleanup_application::{ClassifyService, Environment, SurveyRequest, SurveyService};
 use disk_cleanup_infrastructure::{
     catalog_for, exclusions_for, JwalkFileWalker, SilentProgress, SnapshotEnvironment,
-    SysinfoVolumeInfo, WalkerPathInspector,
+    SysinfoProcessProbe, SysinfoVolumeInfo, WalkerPathInspector,
 };
 
 fn main() {
@@ -51,6 +51,7 @@ fn main() {
         &env,
         &WalkerPathInspector::new(JwalkFileWalker),
     )
+    .with_processes(&SysinfoProcessProbe)
     .run(exclusions_for(std::env::consts::OS, &env), &[])
     .expect("classify");
     println!(
@@ -66,10 +67,11 @@ fn main() {
             c.tier,
             c.label.pt,
             c.size.gib(),
-            if c.availability.is_selectable() {
-                ""
-            } else {
-                "BLOQUEADO"
+            match &c.availability {
+                disk_cleanup_domain::Availability::Selectable => String::new(),
+                disk_cleanup_domain::Availability::Blocked { reason } => {
+                    format!("BLOQUEADO {reason:?}")
+                }
             }
         );
     }
