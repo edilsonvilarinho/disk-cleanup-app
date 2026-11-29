@@ -1,0 +1,965 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Funcionalidades v2 · 19 propostas com tela — Disk Cleanup</title>
+<script>(function(){var m;try{m=localStorage.getItem('dc-theme-mode')}catch(e){}if(!m||m==='system')m=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',m)})();</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="../../../apps/desktop/src/styles/app.css">
+<link rel="stylesheet" href="../menu/menu-kit.css">
+<style>
+  /* Só o que estas propostas acrescentam. Tokens, cartões, abas, pílulas, grupos,
+     set-row, switch, seg-ctl e cartão de aprovação vêm do app.css. */
+  .sidebar { gap: 24px; }
+  .proto-bar { bottom: calc(var(--sb-h) + 12px + env(safe-area-inset-bottom, 0px)); }
+  .proto-toast { bottom: calc(var(--sb-h) + 64px); }
+
+  /* Seletor das propostas (moldura do protótipo, não faz parte do app). */
+  .feat-pick { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; gap: 4px; padding: 4px; border-radius: 10px; border: 1px dashed var(--border-strong); }
+  .feat-pick button { flex: none; white-space: nowrap; min-height: 30px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .feat-pick button:hover { color: var(--text); background: var(--hover); }
+  .feat-pick button[aria-pressed="true"] { background: var(--surface-2); color: var(--text); font-weight: 600; box-shadow: 0 0 0 1px var(--border); }
+  .feat-pick .n { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+  .feat-pick .sec { width: 1px; align-self: stretch; margin: 4px 4px; background: var(--border-strong); flex: none; }
+  .flow-step { cursor: default; }
+  .tag-new { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--info); border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; }
+  .tag-dec { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--warn); border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; }
+  .is-new { box-shadow: 0 0 0 1px var(--info), 0 0 0 4px color-mix(in srgb, var(--info) 14%, transparent); border-radius: var(--radius); }
+  .fx-in { animation: rise 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  .stack { display: flex; flex-direction: column; gap: 16px; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .row.between { justify-content: space-between; }
+  .req { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); font-size: 12.5px; }
+  .req.warn { border-color: color-mix(in srgb, var(--warn) 45%, var(--border)); }
+  .req.ok { border-color: color-mix(in srgb, var(--ok) 45%, var(--border)); }
+  .req > svg { flex: none; }
+  .req.warn > svg { color: var(--warn); } .req.ok > svg { color: var(--ok); } .req.info > svg { color: var(--info); }
+  .req .grow { flex: 1 1 220px; min-width: 0; }
+  .btn-sm { min-height: 30px; padding: 0 10px; font-size: 12.5px; }
+  .input { min-height: 40px; padding: 0 12px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); font: inherit; font-size: 13px; }
+  .input:focus-visible, .select:focus-visible { outline: 2px solid var(--info); outline-offset: -1px; }
+  .search { position: relative; flex: 2 1 240px; display: flex; }
+  .search svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+  .search .input { width: 100%; padding-left: 34px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .toolbar .select { flex: 0 1 auto; }
+  .chipset { display: flex; flex-wrap: wrap; gap: 6px; }
+  .fchip { min-height: 28px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); font-size: 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-mono); }
+  .fchip:hover { color: var(--text); background: var(--hover); }
+  .fchip[aria-pressed="true"] { color: var(--text); border-color: var(--border-strong); background: var(--surface-2); font-weight: 600; }
+  .hl { background: color-mix(in srgb, var(--info) 18%, transparent); color: var(--text); border-radius: 2px; }
+  .stack-bar { display: flex; height: 14px; border-radius: 7px; overflow: hidden; background: var(--track); gap: 2px; }
+  .stack-bar > i { display: block; height: 100%; background: var(--bar); opacity: 0.35; transition: opacity 0.2s ease; cursor: pointer; }
+  .stack-bar > i.on { opacity: 1; }
+  .bar-row.pick { cursor: pointer; border-radius: 6px; padding: 3px 4px; margin: -3px -4px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; width: calc(100% + 8px); }
+  .bar-row.pick:hover { background: var(--hover); }
+  .bar-row.pick[aria-pressed="true"] { background: var(--surface-2); box-shadow: 0 0 0 1px var(--border); }
+  .bar-row.pick .name { font-family: var(--font-sans); font-weight: 500; }
+  .ext-list { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; }
+  .ext-list span b { font-family: var(--font-mono); font-weight: 500; }
+  .vol { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 12px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease; }
+  .vol:hover { background: var(--hover); }
+  .vol:has(input:checked) { border-color: var(--border-strong); background: var(--surface-2); }
+  .vol .meter { height: 6px; margin-top: 8px; }
+  .vols { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 8px; }
+  .vprog { display: grid; grid-template-columns: 86px minmax(0, 1fr) auto; gap: 12px; align-items: center; font-size: 12.5px; padding: 8px 0; border-top: 1px solid var(--border); }
+  .vprog:first-child { border-top: 0; }
+  .vprog .indet { height: 4px; }
+  .thumbs { display: flex; flex-wrap: wrap; gap: 10px; padding: 4px 12px 12px; }
+  .thumb { width: 148px; display: flex; flex-direction: column; gap: 6px; padding: 6px; border: 1px solid var(--border); border-radius: 10px; font-size: 11.5px; cursor: pointer; }
+  .thumb:has(input:checked) { border-color: var(--border-strong); background: var(--surface-2); }
+  .thumb .img { height: 92px; border-radius: 6px; position: relative; overflow: hidden; }
+  .thumb .img::after { content: attr(data-res); position: absolute; right: 4px; bottom: 4px; font: 500 10px var(--font-mono); padding: 1px 4px; border-radius: 3px; background: rgba(0, 0, 0, 0.55); color: #fff; }
+  .thumb .lbl { display: flex; gap: 6px; align-items: center; }
+  .thumb .gi-path { white-space: nowrap; }
+  .age-bars { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .age-bars > div { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; }
+  .age-bars .track { height: 8px; }
+  .age-bars .gone .track > span { background: var(--tC); }
+  .age-bars .keep { color: var(--muted); }
+  .sys-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 12px; }
+  .sys-card { border: 1px solid var(--border); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .sys-card .big { font-family: var(--font-mono); font-size: 22px; }
+  .sys-card .code { font-size: 11.5px; padding: 10px 12px; }
+  .copy-row { display: flex; gap: 6px; align-items: stretch; }
+  .copy-row .code { flex: 1; min-width: 0; }
+  .outcome { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; white-space: nowrap; }
+  .outcome.ok { color: var(--ok); } .outcome.skip { color: var(--warn); } .outcome.ref { color: var(--err); }
+  .forecast svg { width: 100%; height: auto; display: block; }
+  .forecast .ax { stroke: var(--border-strong); stroke-width: 1; }
+  .forecast .grid { stroke: var(--border); stroke-width: 1; }
+  .forecast .line { fill: none; stroke: var(--text); stroke-width: 2; }
+  .forecast .trend { fill: none; stroke: var(--warn); stroke-width: 2; stroke-dasharray: 5 5; }
+  .forecast .cap { stroke: var(--err); stroke-width: 1.5; stroke-dasharray: 2 4; }
+  .forecast .band { fill: color-mix(in srgb, var(--warn) 14%, transparent); }
+  .forecast .pt { fill: var(--surface); stroke: var(--text); stroke-width: 2; }
+  .forecast text { fill: var(--muted); font: 11px var(--font-mono); }
+  .forecast .cap-lbl { fill: var(--err); }
+  .forecast .tr-lbl { fill: var(--warn); }
+  .imp-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+  .imp-list li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 8px 0; border-top: 1px solid var(--border); font-size: 13px; }
+  .imp-list li:first-child { border-top: 0; }
+  .imp-list .sgn { font: 600 13px var(--font-mono); text-align: center; }
+  .imp-list .add .sgn { color: var(--ok); } .imp-list .chg .sgn { color: var(--info); } .imp-list .ref .sgn { color: var(--err); }
+  .imp-list .ref { color: var(--muted); }
+  .preset-eff { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 12.5px; }
+  .rule-pick { display: flex; flex-direction: column; gap: 0; }
+  .rule-pick label { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--border); font-size: 13px; cursor: pointer; }
+  .rule-pick label:first-child { border-top: 0; }
+  .dis { opacity: 0.5; }
+  .mini-steps { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; }
+  @media (max-width: 640px) { .age-bars { grid-template-columns: repeat(2, minmax(0, 1fr)); } .vprog { grid-template-columns: 60px minmax(0, 1fr); } .vprog > :last-child { grid-column: 2; } }
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="brand-mark"><span data-icon="diskdot" data-size="18"></span></span>
+      <div class="brand-text"><span class="brand-name">Disk Cleanup</span><span class="small muted">Limpeza com aprovação</span></div>
+    </div>
+    <nav class="nav" id="nav" aria-label="Seções">
+      <a href="#" data-sec="cleanup"><span data-icon="disk"></span>Limpeza</a>
+      <a href="#" data-sec="history"><span data-icon="history"></span>Histórico</a>
+      <a href="#" data-sec="settings"><span data-icon="gear"></span>Configurações</a>
+    </nav>
+  </aside>
+  <main class="main"><div class="container">
+    <div class="feat-pick" id="pick" role="group" aria-label="Propostas (moldura do protótipo)"></div>
+    <nav class="flow" id="flow" aria-label="Etapas da limpeza"></nav>
+    <div id="page" style="display:flex;flex-direction:column;gap:20px"></div>
+  </div></main>
+</div>
+
+<footer class="statusbar" id="sb" aria-label="Barra de status">
+  <span class="sb-item" role="status" aria-live="polite"><span class="sb-dot" aria-hidden="true"></span><span id="sb-state">Pronto</span></span>
+  <span class="indet sb-bar" id="sb-bar" aria-hidden="true" hidden></span>
+  <span class="sb-sep"></span>
+  <span class="sb-item" title="Volume"><span data-icon="disk" data-size="13"></span><span class="mono" id="sb-vol">C:\</span></span>
+  <span class="sb-item" title="Sistema e catálogo"><span data-icon="cpu" data-size="13"></span>windows</span>
+  <span class="sb-item" title="Modo de execução"><span data-icon="shield" data-size="13" style="color:var(--ok)"></span><span id="sb-mode">Aprovação explícita</span></span>
+  <span class="sb-item" id="sb-extra" hidden></span>
+  <span class="sb-right"><span class="sb-item"><span class="mono">v0.1.0-beta.8</span></span></span>
+</footer>
+
+<script>
+(function () {
+  'use strict';
+  var root = document.documentElement;
+
+  /* ---------- Ícones (mesmo traçado do menu-kit.js) ---------- */
+  var P = {
+    disk: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 14h18"/>',
+    diskdot: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 14h18"/><circle cx="17" cy="17" r="0.8"/>',
+    history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>',
+    gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+    chevron: '<path d="M9 6l6 6-6 6"/>', chevdown: '<path d="M6 9l6 6 6-6"/>', left: '<path d="M15 6l-6 6 6 6"/>',
+    shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/>',
+    warn: '<path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
+    check: '<path d="M5 12l5 5L20 7"/>', lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    x: '<path d="M6 6l12 12M18 6L6 18"/>', minus: '<path d="M5 12h14"/>',
+    arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>', download: '<path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/>',
+    upload: '<path d="M12 20V9M7 14l5-5 5 5"/><path d="M5 4h14"/>',
+    cpu: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
+    grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+    copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
+    trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+    file: '<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/>',
+    folder: '<path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+    image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>',
+    link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+    undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',
+    zap: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+    box: '<path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/>',
+    drive: '<rect x="3" y="13" width="18" height="7" rx="2"/><path d="M5 13l2-8h10l2 8"/><circle cx="17" cy="16.5" r="0.8"/>',
+    usb: '<rect x="7" y="9" width="10" height="13" rx="2"/><path d="M9 9V3h6v6M10.5 5.5h.01M13.5 5.5h.01"/>',
+    net: '<rect x="3" y="3" width="18" height="7" rx="2"/><path d="M12 10v5M5 20h14M12 15v5"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    play: '<path d="M7 4l13 8-13 8z"/>',
+    sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+    trend: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+    power: '<path d="M12 3v9"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/>'
+  };
+  function icon(n, s, w) { return '<svg width="' + (s || 16) + '" height="' + (s || 16) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (w || 1.8) + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (P[n] || '') + '</svg>'; }
+  function hydrate(s) { (s || document).querySelectorAll('[data-icon]:empty').forEach(function (el) { el.innerHTML = icon(el.getAttribute('data-icon'), +el.getAttribute('data-size') || 16); }); }
+  var ARROW = icon('arrow', 16, 2);
+
+  function fmt(v, d) { return v.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }); }
+  function gb(v) { return fmt(v, 1) + ' GB'; }
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function sum(l, k) { return l.reduce(function (a, c) { return a + c[k || 'gb']; }, 0); }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  var TIERS = { A: 'Cache', B: 'Desinstalar', C: 'Regeneráveis', D: 'Sistema' };
+  function tier(t, long) { return '<span class="tier t' + t + '"><span class="sq"></span>' + t + (long ? ' · ' + TIERS[t] : '') + '</span>'; }
+  function head(eyebrow, title, actions) { return '<header class="page-head"><div class="titles"><span class="label-caps">' + eyebrow + '</span><h1>' + title + '</h1></div><div class="actions">' + (actions || '') + '</div></header>'; }
+  function spec(html) { return '<details class="proto-spec"><summary>Sobre esta proposta</summary>' + html + '</details>'; }
+  function pill(tone, txt, dot) { return '<span class="pill ' + tone + '">' + (dot === false ? '' : '<span class="dot"></span>') + txt + '</span>'; }
+  function elev() { return pill('warn', icon('shield', 12) + ' requer elevação', false); }
+  function sw(attr, on) { return '<span class="switch"><input type="checkbox" ' + attr + (on ? ' checked' : '') + '><i></i></span>'; }
+  function toast(msg) {
+    var old = document.querySelector('.proto-toast'); if (old) old.remove();
+    var t = document.createElement('div'); t.className = 'proto-toast'; t.textContent = msg; document.body.appendChild(t);
+    setTimeout(function () { t.remove(); }, 2400);
+  }
+  function busy(txt) {
+    var sb = document.getElementById('sb');
+    sb.classList.toggle('busy', !!txt);
+    document.getElementById('sb-bar').hidden = !txt;
+    document.getElementById('sb-state').textContent = txt || 'Pronto';
+  }
+  /* Abas da Classificação: `sel` = rótulo da aba nova (ou tier selecionado). */
+  function classifyTabs(sel, extra) {
+    var base = [['A', 'Cache', 9], ['B', 'Desinstalar', 2], ['C', 'Regeneráveis', 11], ['D', 'Sistema', 4]];
+    var html = base.map(function (b) {
+      return '<button type="button" class="tab" role="tab" aria-selected="' + (sel === b[0]) + '">' + tier(b[0]) + b[1] + '<span class="count">' + b[2] + '</span></button>';
+    }).join('');
+    if (extra) html += '<button type="button" class="tab" role="tab" aria-selected="' + (sel === 'x') + '">' + extra.label + ' <span class="tag-new">novo</span><span class="count">' + extra.count + '</span></button>';
+    html += '<button type="button" class="tab" role="tab" aria-selected="false">Exclusões<span class="count">14</span></button>';
+    return '<div class="tabs" role="tablist">' + html + '</div>';
+  }
+  var ST_TABS = [['geral', 'Geral', 'gear'], ['projetos', 'Projetos', 'folder'], ['regras', 'Regras e exclusões', 'shield'], ['monitoramento', 'Monitoramento', 'clock'], ['atualizacoes', 'Atualizações', 'download']];
+  function settingsShell(tab, body, specHtml) {
+    return '<div class="st-head" style="display:flex;flex-direction:column;gap:16px">' + head('Preferências', 'Configurações', '<span class="small muted">Salvo neste computador</span>') + specHtml +
+      '<div class="st-tabs" role="tablist" aria-label="Seções das configurações">' + ST_TABS.map(function (t) {
+        return '<button type="button" class="st-tab" role="tab" aria-selected="' + (t[0] === tab) + '"' + (t[0] === tab ? ' style="background:var(--surface);box-shadow:0 0 0 1px var(--border),0 1px 2px rgba(0,0,0,.08)"' : '') + '>' + icon(t[2], 15) + t[1] + '</button>';
+      }).join('') + '</div></div>' + body;
+  }
+
+  /* ================= Estado ================= */
+  var S = {
+    i: 0,
+    vhdOpen: {},
+    empty: 'idle', emptyKind: 'dirs',
+    sim: 'idle', simKeep: {},
+    binAge: 30, binOn: false,
+    mft: 'std', elevated: false,
+    typeSel: 'Vídeo',
+    q: '', qMin: 0, qAge: 0, qExt: {},
+    exp: { fmt: 'csv', depth: 'n3', fields: { path: true, size: true, mtime: true, tier: true } },
+    vols: { C: true, D: true, E: false, N: false }, volRun: false,
+    chrome: 'open',
+    restore: {}, restored: false,
+    rp: true, rpAck: false,
+    dryRun: 'idle',
+    shred: false,
+    auto: { on: false, rules: { npm: true, pip: true, wu: false, dumps: true }, freq: 'weekly', ack: false },
+    preset: 'dev',
+    fc: 'ok',
+    imp: 'idle', impAck: false
+  };
+
+  /* ================= Dados de exemplo ================= */
+  var VHD = [
+    { id: 'wsl', label: 'WSL · Ubuntu-24.04', path: '%LOCALAPPDATA%\\wsl\\{a3f1…}\\ext4.vhdx', file: 118.0, used: 76.5, kind: 'WSL 2', steps: ['wsl --shutdown', 'diskpart', 'select vdisk file="%LOCALAPPDATA%\\wsl\\{a3f1…}\\ext4.vhdx"', 'attach vdisk readonly', 'compact vdisk', 'detach vdisk', 'exit'] },
+    { id: 'docker', label: 'Docker Desktop · docker_data.vhdx', path: '%LOCALAPPDATA%\\Docker\\wsl\\disk\\docker_data.vhdx', file: 64.0, used: 45.8, kind: 'Docker', steps: ['Feche o Docker Desktop (ícone da bandeja › Quit)', 'wsl --shutdown', 'diskpart', 'select vdisk file="%LOCALAPPDATA%\\Docker\\wsl\\disk\\docker_data.vhdx"', 'attach vdisk readonly', 'compact vdisk', 'detach vdisk', 'exit'] },
+    { id: 'hv', label: 'Hyper-V · win-test.vhdx', path: 'D:\\vms\\win-test\\win-test.vhdx', file: 40.0, used: 38.9, kind: 'Hyper-V', small: true }
+  ];
+  var EMPTY = {
+    dirs: [
+      { path: '%USERPROFILE%\\Documents\\Projetos antigos\\rascunhos', ev: 'vazia há 2 anos' },
+      { path: 'D:\\dev\\landing-2024\\public\\img\\old', ev: 'vazia há 9 meses' },
+      { path: '%USERPROFILE%\\Downloads\\extraido', ev: 'vazia há 5 meses' },
+      { path: '%APPDATA%\\Code\\User\\workspaceStorage\\a91c', ev: 'vazia há 3 meses' },
+      { path: '%USERPROFILE%\\OneDrive\\Fotos\\2019', ev: 'placeholder da nuvem', blocked: 'pasta do OneDrive (sincroniza a exclusão)' },
+      { path: '%LOCALAPPDATA%\\Packages\\Microsoft.Windows.Photos_8wekyb…\\TempState', ev: 'pasta de app', blocked: 'mantida pelo app (catálogo de exclusões)' }
+    ],
+    links: [
+      { path: '%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Postman.lnk', ev: 'alvo não existe: %LOCALAPPDATA%\\Postman\\Postman.exe' },
+      { path: '%USERPROFILE%\\Desktop\\Jogo antigo.lnk', ev: 'alvo não existe: D:\\Games\\Antigo\\launcher.exe' },
+      { path: '%USERPROFILE%\\Desktop\\Planilhas.lnk', ev: 'alvo em unidade ausente: E:\\Planilhas', blocked: 'unidade E: desconectada; pode voltar' }
+    ]
+  };
+  var SIM = [
+    { id: 's1', name: 'IMG_2041.jpg', res: '4032×3024', mb: 4.1, path: '%USERPROFILE%\\Pictures\\2024\\viagem', hue: 28, best: true },
+    { id: 's2', name: 'IMG_2041 (1).jpg', res: '1600×1200', mb: 0.9, path: '%USERPROFILE%\\Downloads', hue: 28 },
+    { id: 's3', name: 'WhatsApp Image 2024-07-14.jpeg', res: '1280×960', mb: 0.3, path: '%USERPROFILE%\\Documents\\WhatsApp', hue: 28 }
+  ];
+  var SIM2 = [
+    { id: 't1', name: 'DSC_0912.NEF', res: '6000×4000', mb: 24.6, path: 'D:\\fotos\\raw\\2023', hue: 200, best: true },
+    { id: 't2', name: 'DSC_0912.jpg', res: '6000×4000', mb: 8.2, path: 'D:\\fotos\\export\\2023', hue: 200 }
+  ];
+  /* d = limite superior da faixa (dias na Lixeira); a faixa sai quando d > idade mínima escolhida. */
+  var BIN = [{ lbl: 'até 7 dias', gb: 0.6, d: 7, n: 38 }, { lbl: '7 a 30 dias', gb: 1.1, d: 30, n: 64 }, { lbl: '30 a 90 dias', gb: 2.4, d: 90, n: 121 }, { lbl: 'mais de 90 dias', gb: 3.8, d: 9999, n: 191 }];
+  var TYPES = [
+    { k: 'Vídeo', gb: 58.2, ext: [['.mp4', 41.0], ['.mkv', 12.3], ['.mov', 4.9]] },
+    { k: 'Imagens de disco', gb: 44.7, ext: [['.vhdx', 30.1], ['.iso', 14.6]] },
+    { k: 'Código e artefatos', gb: 39.4, ext: [['node_modules', 18.2], ['target', 14.9], ['.venv', 6.3]] },
+    { k: 'Imagens', gb: 21.8, ext: [['.jpg', 11.2], ['.png', 6.1], ['.nef', 4.5]] },
+    { k: 'Compactados', gb: 18.9, ext: [['.zip', 12.4], ['.7z', 4.2], ['.tar', 2.3]] },
+    { k: 'Instaladores', gb: 9.6, ext: [['.msi', 5.1], ['.exe', 4.5]] },
+    { k: 'Documentos', gb: 6.1, ext: [['.pdf', 4.4], ['.docx', 1.2], ['.xlsx', 0.5]] },
+    { k: 'Outros', gb: 213.3, ext: [['.dll', 61.0], ['.sys + .bin', 38.7], ['sem extensão', 22.4]] }
+  ];
+  var FILES = [
+    { name: 'ubuntu-22.04.4-desktop-amd64.iso', path: '%USERPROFILE%\\Downloads', gb: 4.9, days: 420, ext: '.iso' },
+    { name: 'Win11_24H2_x64.iso', path: '%USERPROFILE%\\Downloads', gb: 5.8, days: 150, ext: '.iso' },
+    { name: 'gravacao-reuniao-2025-03.mp4', path: '%USERPROFILE%\\Videos', gb: 3.6, days: 240, ext: '.mp4' },
+    { name: 'aula-rust-04.mp4', path: '%USERPROFILE%\\Videos\\cursos', gb: 1.2, days: 31, ext: '.mp4' },
+    { name: 'VisualStudioSetup-offline.zip', path: '%USERPROFILE%\\Downloads', gb: 2.9, days: 730, ext: '.zip' },
+    { name: 'backup-celular-2024.tar', path: 'D:\\backups', gb: 2.2, days: 330, ext: '.tar' },
+    { name: 'fotos-viagem-2024.zip', path: '%USERPROFILE%\\Desktop', gb: 1.7, days: 120, ext: '.zip' },
+    { name: 'dataset-imagens.parquet', path: 'D:\\dev\\ml-notebook\\data', gb: 1.4, days: 120, ext: '.parquet' },
+    { name: 'docker_data.vhdx', path: '%LOCALAPPDATA%\\Docker\\wsl\\disk', gb: 64.0, days: 0, ext: '.vhdx' },
+    { name: 'relatorio-anual-2023.pdf', path: '%USERPROFILE%\\Documents', gb: 0.2, days: 600, ext: '.pdf' }
+  ];
+  var VOLS = [
+    { k: 'C', root: 'C:\\', fs: 'NTFS', media: 'SSD NVMe', used: 412, cap: 476, ic: 'drive' },
+    { k: 'D', root: 'D:\\', fs: 'NTFS', media: 'HDD', used: 1210, cap: 1863, ic: 'drive' },
+    { k: 'E', root: 'E:\\', fs: 'exFAT', media: 'USB removível', used: 41, cap: 119, ic: 'usb', note: 'sem MFT: leitura padrão' },
+    { k: 'N', root: '\\\\nas\\fotos', fs: 'SMB', media: 'rede', used: 2210, cap: 3726, ic: 'net', note: 'lento · somente leitura · nunca entra no plano' }
+  ];
+  var CHROME = [
+    { label: 'Chrome · Cache', target: '%LOCALAPPDATA%\\Google\\Chrome\\User Data\\Default\\Cache', gb: 1.4, app: 'chrome' },
+    { label: 'Chrome · Code Cache', target: '%LOCALAPPDATA%\\Google\\Chrome\\User Data\\Default\\Code Cache', gb: 0.5, app: 'chrome' },
+    { label: 'Edge · Cache', target: '%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\Default\\Cache', gb: 0.7 },
+    { label: 'npm cache', target: '%LOCALAPPDATA%\\npm-cache', gb: 6.4 },
+    { label: 'Discord · Cache', target: '%APPDATA%\\discord\\Cache', gb: 0.6, app: 'discord' }
+  ];
+  var TRASHED = [
+    { id: 'r1', t: 'C', label: 'node_modules · loja-vue', path: 'D:\\dev\\loja-vue\\node_modules', gb: 1.9 },
+    { id: 'r2', t: 'C', label: 'target · api-pagamentos', path: 'D:\\dev\\api-pagamentos\\target', gb: 6.8 },
+    { id: 'r3', t: 'D', label: 'ubuntu-22.04.4-desktop-amd64.iso', path: '%USERPROFILE%\\Downloads', gb: 4.9 },
+    { id: 'r4', t: 'D', label: 'VisualStudioSetup-offline.zip', path: '%USERPROFILE%\\Downloads', gb: 2.9, gone: true }
+  ];
+  var PLAN = [
+    { t: 'A', label: 'npm cache', target: '%LOCALAPPDATA%\\npm-cache', gb: 6.4 },
+    { t: 'A', label: 'Chrome · Cache', target: '%LOCALAPPDATA%\\Google\\Chrome\\User Data\\Default\\Cache', gb: 1.4 },
+    { t: 'A', label: 'Windows Update · Download', target: 'C:\\Windows\\SoftwareDistribution\\Download', gb: 2.7 },
+    { t: 'C', label: 'Gradle caches', target: '%USERPROFILE%\\.gradle\\caches', gb: 9.8 },
+    { t: 'C', label: 'node_modules · 4 projetos', target: 'D:\\dev\\**\\node_modules', gb: 7.9 },
+    { t: 'D', label: 'ubuntu-22.04.4-desktop-amd64.iso', target: '%USERPROFILE%\\Downloads\\ubuntu-22.04.4-desktop-amd64.iso', gb: 4.9 }
+  ];
+  /* Resultado da simulação por item (o que a execução faria agora). */
+  var DRY = [
+    { o: 'ok', why: 'removeria · SafetyGuard ok · 6,4 GB medidos agora' },
+    { o: 'skip', why: 'pularia · Chrome aberto (3 processos)' },
+    { o: 'skip', why: 'pularia · requer elevação' },
+    { o: 'ok', why: 'removeria · 9,9 GB medidos agora (+0,1)' },
+    { o: 'ref', why: 'recusaria · D:\\dev\\site\\node_modules contém exclusão (.git)' },
+    { o: 'ok', why: 'moveria para a Lixeira · 4,9 GB' }
+  ];
+  var HIST = [ /* dias desde a 1ª varredura, GB usados em C:\ */
+    [0, 371], [14, 377], [28, 380], [42, 388], [56, 391], [70, 398], [84, 404], [98, 412]
+  ];
+  var GROW = [['%LOCALAPPDATA%\\Docker', 1.9], ['%USERPROFILE%\\Videos', 0.9], ['%LOCALAPPDATA%\\npm-cache', 0.4], ['D:\\dev (artefatos)', 0.3], ['%USERPROFILE%\\Downloads', -0.2]];
+  var PRESETS = {
+    rapido: { label: 'Rápido', d: 'Só tier A (cache). Sem revisão item a item.', A: 9, C: 0, D: 0 },
+    dev: { label: 'Dev', d: 'Tier A + artefatos de projeto inativos há 90+ dias.', A: 9, C: 5, D: 0 },
+    profundo: { label: 'Profundo', d: 'A + C inteiro. Tier D continua desmarcado: dado do usuário.', A: 9, C: 11, D: 0 },
+    meu: { label: 'Meu perfil · notebook', d: 'Salvo em 12/11: A sem Windows Update, C só Gradle e npm.', A: 8, C: 2, D: 0 }
+  };
+  var TIER_GB = { A: 16.9, C: 34.2, D: 12.1 };
+
+  /* ================= Propostas (numeração = lista das 30) ================= */
+  var F = [
+    { n: 6, short: 'Discos virtuais', sec: 'cleanup', step: 2, grp: 'A', render: fVhd },
+    { n: 10, short: 'Vazios e quebrados', sec: 'cleanup', step: 2, grp: 'A', render: fEmpty },
+    { n: 11, short: 'Fotos semelhantes', sec: 'cleanup', step: 2, grp: 'A', render: fSimilar },
+    { n: 13, short: 'Lixeira por idade', sec: 'cleanup', step: 2, grp: 'A', render: fBin },
+    { n: 14, short: 'Espaço do sistema', sec: 'cleanup', step: 2, grp: 'A', render: fSys },
+    { n: 15, short: 'Leitura rápida (MFT)', sec: 'cleanup', step: 1, grp: 'B', render: fMft },
+    { n: 16, short: 'Por tipo', sec: 'cleanup', step: 1, grp: 'B', render: fTypes },
+    { n: 17, short: 'Filtro e busca', sec: 'cleanup', step: 1, grp: 'B', render: fSearch },
+    { n: 18, short: 'Exportar varredura', sec: 'cleanup', step: 1, grp: 'B', render: fExport },
+    { n: 19, short: 'Vários volumes', sec: 'cleanup', step: 1, grp: 'B', render: fVols },
+    { n: 20, short: 'App em uso', sec: 'cleanup', step: 2, grp: 'C', render: fInUse },
+    { n: 22, short: 'Restaurar da Lixeira', sec: 'cleanup', step: 5, grp: 'C', render: fRestore },
+    { n: 23, short: 'Ponto de restauração', sec: 'cleanup', step: 3, grp: 'C', render: fRestorePoint },
+    { n: 24, short: 'Simulação', sec: 'cleanup', step: 3, grp: 'C', render: fDryRun },
+    { n: 25, short: 'Sobrescrever', sec: 'cleanup', step: 3, grp: 'C', render: fShred, dec: true },
+    { n: 26, short: 'Limpeza automática', sec: 'settings', grp: 'D', render: fAuto, dec: true },
+    { n: 28, short: 'Perfis de seleção', sec: 'cleanup', step: 2, grp: 'D', render: fPresets },
+    { n: 29, short: 'Previsão', sec: 'history', grp: 'D', render: fForecast },
+    { n: 30, short: 'Backup das configurações', sec: 'settings', grp: 'D', render: fBackup }
+  ];
+  var STEPS = ['Varredura', 'Classificação', 'Plano', 'Execução', 'Relatório'];
+
+  /* ---------- 06 · Discos virtuais ---------- */
+  function fVhd() {
+    var rows = VHD.map(function (v) {
+      var rec = v.file - v.used, open = !!S.vhdOpen[v.id];
+      var body = v.small ? '' : '<tr class="' + (open ? '' : 'hidden-row') + '"' + (open ? '' : ' hidden') + '><td></td><td colspan="4"><div class="stack" style="gap:8px;padding-bottom:6px">' +
+        '<p class="small muted" style="margin:0">Passo a passo para compactar manualmente (PowerShell como administrador). O app não executa nada nesta versão.</p>' +
+        '<div class="copy-row"><pre class="code">' + v.steps.map(esc).join('\n') + '</pre><button type="button" class="icon-btn" data-toast="Comandos copiados" title="Copiar">' + icon('copy', 15) + '</button></div>' +
+        '<p class="small warn-line" style="margin:0">' + icon('warn', 14) + ' <span><span class="mono">wsl --shutdown</span> fecha todas as distribuições e o Docker Desktop. Salve o trabalho antes.</span></p></div></td></tr>';
+      return '<tr class="' + (v.small ? 'blocked' : '') + '"><td>' + icon(v.small ? 'minus' : 'box', 16) + '</td>' +
+        '<td>' + esc(v.label) + '<span class="path">' + esc(v.path) + '</span></td>' +
+        '<td class="num">' + fmt(v.file, 1) + '</td><td class="num">' + fmt(v.used, 1) + '</td>' +
+        '<td>' + (v.small ? '<span class="small muted">' + gb(rec) + ' recuperáveis · abaixo do mínimo (5 GB)</span>' :
+          '<div class="row"><b class="num">' + gb(rec) + '</b>' + pill('neutral', 'só informa', false) + '<button type="button" class="btn btn-sm" data-vhd="' + v.id + '" aria-expanded="' + open + '">' + (open ? 'Ocultar passos' : 'Como compactar') + icon(open ? 'chevdown' : 'chevron', 13) + '</button></div>') + '</td></tr>' + body;
+    }).join('');
+    var tot = sum(VHD.filter(function (v) { return !v.small; }).map(function (v) { return { gb: v.file - v.used }; }));
+    return head('Etapa 2 de 5 · somente leitura', 'Classificação dos candidatos', '<button type="button" class="btn">Reclassificar</button><button type="button" class="btn btn-primary ready">Montar plano ' + ARROW + '</button>') +
+      spec('<b>06 · Discos virtuais (WSL, Docker, Hyper-V)</b><ul><li>Referência: nenhum concorrente mainstream; o protótipo 13 (proposta 8) já previa. Nenhum <span class="mono">catalog/*.toml</span> tem regra hoje.</li><li>Um <span class="mono">.vhdx</span> dinâmico não encolhe sozinho quando os dados internos são apagados. Recuperável = tamanho do arquivo − uso interno.</li><li><b>v1 só informa</b>: mostra o ganho e os passos manuais. Não entra no plano nem na execução.</li><li><b>v2</b> (depende do helper elevado, #21): vira item tier D com <span class="mono">kind = "command"</span>, desmarcado, e a Execução fecha WSL/Docker antes com aviso.</li><li>Uso interno: no WSL vem de <span class="mono">df</span> dentro da distro; no Docker, de <span class="mono">docker system df</span>. Sem acesso, a linha mostra "uso interno desconhecido" e não estima.</li></ul>') +
+      '<div class="grid-aside fx-in"><section class="card is-new">' + classifyTabs('x', { label: icon('box', 14) + ' Discos virtuais', count: VHD.length }) +
+      '<div class="tab-panel"><div class="card-head"><p class="small muted">Arquivos de disco virtual que ocupam mais do que guardam. Informativo: nada daqui entra no plano.</p></div>' +
+      '<div class="table-wrap"><table><thead><tr><th><span class="sr-only">Tipo</span></th><th>Disco</th><th class="num">Arquivo (GB)</th><th class="num">Uso interno</th><th>Recuperável ao compactar</th></tr></thead><tbody>' + rows + '</tbody></table></div></div></section>' +
+      '<aside class="stack"><section class="card"><h2>Discos virtuais</h2><div class="kv"><span class="small muted">Recuperável (estimado)</span><span class="num">' + gb(tot) + '</span></div><div class="kv"><span class="small muted">No plano</span><span class="num">0</span></div><div class="divider"></div><p class="small muted">Compactar pelo app chega com o helper elevado.</p>' + elev() + '</section></aside></div>';
+  }
+
+  /* ---------- 10 · Pastas vazias e atalhos quebrados ---------- */
+  var emptyTimer = null;
+  function fEmpty() {
+    var list = EMPTY[S.emptyKind];
+    var seg = '<fieldset class="seg-ctl" aria-label="Tipo">' +
+      '<label><input type="radio" class="sr-only" name="ek" value="dirs"' + (S.emptyKind === 'dirs' ? ' checked' : '') + ' data-ek>' + icon('folder', 14) + 'Pastas vazias <span class="n">' + EMPTY.dirs.length + '</span></label>' +
+      '<label><input type="radio" class="sr-only" name="ek" value="links"' + (S.emptyKind === 'links' ? ' checked' : '') + ' data-ek>' + icon('link', 14) + 'Atalhos quebrados <span class="n">' + EMPTY.links.length + '</span></label></fieldset>';
+    var body;
+    if (S.empty === 'idle') body = '<div class="empty"><p class="small muted" style="margin:0">Sob demanda: percorre o perfil e as raízes de projeto procurando pastas sem nenhum arquivo e atalhos <span class="mono">.lnk</span> cujo alvo não existe.</p><button type="button" class="btn btn-primary" data-act="empty-run">' + icon('search', 15) + 'Procurar no perfil</button></div>';
+    else if (S.empty === 'run') body = '<div class="stack" style="gap:8px"><span class="small">Procurando… <span class="mono muted" id="emp-n">0</span> <span class="muted">pastas lidas</span></span><div class="indet"></div><p class="small muted" style="margin:0">Sem percentual: o total de pastas não é conhecido antes.</p></div>';
+    else body = seg + '<div class="table-wrap"><table><thead><tr><th><span class="sr-only">Selecionar</span></th><th>' + (S.emptyKind === 'dirs' ? 'Pasta' : 'Atalho') + '</th><th>Evidência</th></tr></thead><tbody>' + list.map(function (e) {
+      return '<tr class="' + (e.blocked ? 'blocked' : '') + '"><td><input type="checkbox"' + (e.blocked ? ' disabled' : '') + ' aria-label="' + esc(e.path) + '"></td><td><span class="mono small" style="overflow-wrap:anywhere">' + esc(e.path) + '</span></td><td>' + (e.blocked ? pill('warn', 'bloqueado: ' + e.blocked) : '<span class="small muted">' + esc(e.ev) + '</span>') + '</td></tr>';
+    }).join('') + '</tbody></table></div>';
+    var ok = EMPTY.dirs.filter(function (e) { return !e.blocked; }).length + EMPTY.links.filter(function (e) { return !e.blocked; }).length;
+    return head('Etapa 2 de 5 · somente leitura', 'Classificação dos candidatos', '<button type="button" class="btn">Reclassificar</button><button type="button" class="btn btn-primary ready">Montar plano ' + ARROW + '</button>') +
+      spec('<b>10 · Pastas vazias e atalhos quebrados</b><ul><li>Referência: Czkawka (pastas vazias, links quebrados), CCleaner.</li><li>Ganho de espaço ≈ zero: o cartão lateral conta <b>itens</b>, não GB, para não prometer espaço.</li><li>Bloqueios: pasta sob nuvem (OneDrive, Dropbox) porque apagar sincroniza; pasta mantida por app (exclusões do catálogo); atalho para unidade ausente (pode reconectar).</li><li>Sob demanda, como Duplicados. Nada vem marcado. Destino: Lixeira.</li></ul>') +
+      '<div class="grid-aside fx-in"><section class="card is-new">' + classifyTabs('x', { label: icon('folder', 14) + ' Vazios e quebrados', count: S.empty === 'done' ? EMPTY.dirs.length + EMPTY.links.length : '—' }) +
+      '<div class="tab-panel stack" style="gap:12px">' + body + '</div></section>' +
+      '<aside><section class="card"><h2>Vazios e quebrados</h2>' + (S.empty === 'done' ? '<div class="kv"><span class="small muted">Podem sair</span><span class="num">' + plural(ok, 'item', 'itens') + '</span></div><div class="kv"><span class="small muted">Espaço liberado</span><span class="num">≈ 0</span></div><div class="divider"></div><p class="small muted">Organiza, não libera espaço. Destino: Lixeira.</p><button type="button" class="btn btn-sm" data-act="empty-reset">Procurar de novo</button>' : '<p class="small muted">Ainda não procurado nesta sessão.</p>') + '</section></aside></div>';
+  }
+  function runEmpty() {
+    S.empty = 'run'; busy('Procurando pastas vazias…'); render(true);
+    var n = 0; clearInterval(emptyTimer);
+    emptyTimer = setInterval(function () {
+      n += 1337; var el = document.getElementById('emp-n'); if (el) el.textContent = n.toLocaleString('pt-BR');
+      if (n > 12000) { clearInterval(emptyTimer); S.empty = 'done'; busy(null); render(true); }
+    }, 160);
+  }
+
+  /* ---------- 11 · Fotos semelhantes ---------- */
+  var simTimer = null;
+  function thumb(s, grp) {
+    var keep = (S.simKeep[grp] || (grp === 'g1' ? 's1' : 't1')) === s.id;
+    return '<label class="thumb"><span class="img" data-res="' + s.res + '" style="background:linear-gradient(135deg,hsl(' + s.hue + ' 55% 62%),hsl(' + (s.hue + 40) + ' 45% 38%))"></span>' +
+      '<span class="lbl"><input type="checkbox"' + (keep ? ' disabled' : '') + ' aria-label="Remover ' + esc(s.name) + '"><b style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(s.name) + '</b></span>' +
+      '<span class="gi-path">' + esc(s.path) + '</span><span class="row" style="gap:6px"><span class="mono">' + fmt(s.mb, 1) + ' MB</span>' + (keep ? pill('ok', 'mantida', false) : '<button type="button" class="link small" data-keep="' + grp + ':' + s.id + '" style="border:0;background:none;color:var(--info);cursor:pointer;padding:0">manter esta</button>') + '</span></label>';
+  }
+  function fSimilar() {
+    var stages = [['Miniaturas', '18.204 imagens', 'decodificadas'], ['Hash perceptual', '64 bits por imagem', 'dHash'], ['Agrupar', 'distância ≤ 6', '2 grupos']];
+    var step = { idle: -1, s0: 0, s1: 1, s2: 2, done: 3 }[S.sim];
+    var pipe = '<div class="stepper">' + stages.map(function (s, i) {
+      var st = step > i ? 'ok' : step === i ? 'active' : '';
+      return '<div class="stage ' + st + '"><span class="label-caps">' + (i + 1) + ' · ' + s[0] + '</span>' +
+        (step > i ? '<span class="mono">' + s[1] + '</span><span class="small muted">' + s[2] + '</span>' : step === i ? '<span class="mono muted">…</span><div class="indet"></div>' : '<span class="mono muted">—</span><span class="small muted">aguardando</span>') + '</div>';
+    }).join('') + '</div>';
+    var groups = S.sim !== 'done' ? '' : [['g1', 'Mesma foto em 3 resoluções', SIM], ['g2', 'RAW e JPEG da mesma foto', SIM2]].map(function (g) {
+      return '<div class="grp" data-open="true"><button type="button" class="grp-head" data-grp aria-expanded="true">' + icon('image', 15) + '<b style="font-weight:600">' + g[1] + '</b><span class="small muted">' + plural(g[2].length, 'imagem', 'imagens') + '</span>' + pill('neutral', 'semelhante, não idêntica', false) + '<span class="chev" style="margin-left:auto">' + icon('chevdown', 14) + '</span></button>' +
+        '<div class="grp-body"><div><div class="thumbs">' + g[2].map(function (s) { return thumb(s, g[0]); }).join('') + '</div></div></div></div>';
+    }).join('');
+    return head('Etapa 2 de 5 · somente leitura', 'Classificação dos candidatos', '<button type="button" class="btn">Reclassificar</button><button type="button" class="btn btn-primary ready">Montar plano ' + ARROW + '</button>') +
+      spec('<b>11 · Fotos semelhantes</b> <span class="tag-dec">decisão</span><ul><li>Referência: Czkawka (imagens semelhantes), CleanMyMac (Photos semelhantes).</li><li>Diferente de Duplicados (byte a byte): aqui as imagens <b>não</b> são iguais. Por isso nada vem marcado, a de maior resolução já vem "mantida" e não existe "marcar grupo inteiro".</li><li>RAW + JPEG aparecem juntos de propósito, mas o RAW é sempre a mantida sugerida.</li><li><b>Decisão de produto</b>: custo de CPU (decodificar ~18 mil imagens) e dependência nova (decodificador de imagem no Rust). Só JPEG/PNG/WebP na v1; RAW por miniatura embutida.</li><li>Destino: sempre Lixeira.</li></ul>') +
+      '<div class="grid-aside fx-in"><section class="card is-new">' + classifyTabs('x', { label: icon('image', 14) + ' Semelhantes', count: S.sim === 'done' ? 5 : '—' }) +
+      '<div class="tab-panel stack" style="gap:12px">' + pipe +
+      (S.sim === 'idle' ? '<div class="row"><button type="button" class="btn btn-primary" data-act="sim-run">' + icon('image', 15) + 'Comparar imagens do perfil</button><span class="small muted">Leva minutos; roda em segundo plano e pode ser cancelado.</span></div>' : S.sim === 'done' ? '<div class="grps">' + groups + '</div>' : '<div class="row"><button type="button" class="btn" data-act="sim-cancel">Cancelar</button></div>') + '</div></section>' +
+      '<aside><section class="card"><h2>Seleção</h2>' + (S.sim === 'done' ? '<div class="kv"><span class="small muted">Grupos</span><span class="num">2</span></div><div class="kv"><span class="small muted">Marcadas para sair</span><span class="num">0</span></div><div class="divider"></div><p class="small muted">' + icon('trash', 13) + ' Vão para a Lixeira. A mantida de cada grupo não pode ser marcada.</p>' : '<p class="small muted">Nenhuma comparação nesta sessão.</p>') + '</section></aside></div>';
+  }
+  function runSim() {
+    var seq = ['s0', 's1', 's2', 'done'], k = 0;
+    S.sim = seq[0]; busy('Comparando imagens…'); render(true);
+    clearInterval(simTimer);
+    simTimer = setInterval(function () { k += 1; S.sim = seq[k]; if (S.sim === 'done') { clearInterval(simTimer); busy(null); } render(true); }, 900);
+  }
+
+  /* ---------- 13 · Lixeira por idade ---------- */
+  function fBin() {
+    var gone = BIN.filter(function (b) { return b.d > S.binAge; }), g = sum(gone), total = sum(BIN), max = Math.max.apply(null, BIN.map(function (b) { return b.gb; }));
+    var bars = '<div class="age-bars">' + BIN.map(function (b) {
+      var out = b.d > S.binAge;
+      return '<div class="' + (out ? 'gone' : 'keep') + '"><span class="small">' + b.lbl + '</span><div class="track"><span style="width:' + (b.gb / max * 100).toFixed(0) + '%"></span></div><span class="mono">' + gb(b.gb) + '</span><span class="small">' + (out ? 'sai' : 'fica') + '</span></div>';
+    }).join('') + '</div>';
+    var opts = [7, 30, 90].map(function (d) { return '<option value="' + d + '"' + (S.binAge === d ? ' selected' : '') + '>há mais de ' + d + ' dias</option>'; }).join('');
+    var rows = [['Gradle caches', '%USERPROFILE%\\.gradle\\caches', 9.8], ['node_modules · 4 projetos', 'D:\\dev\\**\\node_modules', 7.9]].map(function (r) {
+      return '<tr><td><input type="checkbox" checked aria-label="' + r[0] + '"></td><td>' + r[0] + '<span class="path">' + r[1] + '</span></td><td class="num">' + fmt(r[2], 1) + '</td><td>' + pill('neutral', 'Lixeira', false) + '</td></tr>';
+    }).join('');
+    var binRow = '<tr class="' + (S.binOn ? 'sel' : '') + '" style="box-shadow:inset 3px 0 0 var(--info)"><td><input type="checkbox" data-bin' + (S.binOn ? ' checked' : '') + ' aria-label="Esvaziar itens antigos da Lixeira"></td>' +
+      '<td><span class="row" style="gap:6px">Lixeira · itens antigos <span class="tag-new">novo</span></span><span class="path">C:\\$Recycle.Bin (só do usuário atual)</span>' +
+      '<div class="row" style="margin-top:8px"><select class="select" data-binage aria-label="Idade mínima na Lixeira" style="min-height:32px">' + opts + '</select><span class="small muted">' + plural(sum(gone, 'n'), 'item', 'itens') + ' · os mais novos ficam</span></div>' +
+      '<div style="margin-top:10px">' + bars + '</div></td><td class="num">' + fmt(g, 1) + '</td><td>' + pill('warn', 'definitivo', false) + '</td></tr>';
+    return head('Etapa 2 de 5 · somente leitura', 'Classificação dos candidatos', '<button type="button" class="btn">Reclassificar</button><button type="button" class="btn btn-primary ready">Montar plano ' + ARROW + '</button>') +
+      spec('<b>13 · Esvaziar a Lixeira por idade</b><ul><li>Referência: Storage Sense (apaga da Lixeira o que está lá há mais de N dias).</li><li>Entra no <b>tier C</b>, <b>desmarcado</b> por padrão. O destino é sempre <b>definitivo</b>: não existe Lixeira depois da Lixeira; a pílula avisa na própria linha.</li><li>A idade é a data de exclusão gravada pelo Windows no <span class="mono">$I…</span> de cada item, não a data de modificação do arquivo.</li><li>Só a Lixeira do usuário atual. Itens movidos pela última execução do app nunca entram (são o "desfazer" da #22).</li></ul>') +
+      '<div class="grid-aside fx-in"><section class="card is-new">' + classifyTabs('C') +
+      '<div class="tab-panel"><div class="card-head"><p class="small muted">' + tier('C', true) + ' · custo: rebaixar ou reconstruir no próximo uso.</p></div>' +
+      '<div class="table-wrap"><table><thead><tr><th><span class="sr-only">Selecionar</span></th><th>Item</th><th class="num">GB</th><th>Destino</th></tr></thead><tbody>' + binRow + rows + '</tbody></table></div></div></section>' +
+      '<aside><section class="card"><h2>Seleção</h2><div class="kv">' + tier('C', true) + '<span class="num">' + gb(17.7 + (S.binOn ? g : 0)) + '</span></div>' + (S.binOn ? '<div class="kv"><span class="small muted">da Lixeira (definitivo)</span><span class="num">' + gb(g) + '</span></div>' : '') + '<div class="divider"></div><p class="small muted">Na Lixeira hoje: ' + gb(total) + '.</p></section></aside></div>';
+  }
+
+  /* ---------- 14 · Espaço do sistema (informativo) ---------- */
+  function fSys() {
+    var cards = [
+      { t: 'Arquivo de hibernação', f: 'C:\\hiberfil.sys', g: 6.4, why: 'Do tamanho de parte da RAM. Existe enquanto a hibernação ou a Inicialização Rápida estiverem ligadas.', how: [['Reduzir (mantém Inicialização Rápida)', 'powercfg /h /type reduced'], ['Desligar hibernação (some o arquivo)', 'powercfg /hibernate off']], warn: 'Desligar remove "Hibernar" e a Inicialização Rápida.' },
+      { t: 'Arquivo de paginação', f: 'C:\\pagefile.sys', g: 6.0, why: 'Gerenciado pelo Windows. Reduzir pode causar falta de memória e perda de dumps de erro.', how: [], manual: 'Configurações › Sistema › Sobre › Configurações avançadas do sistema › Desempenho › Avançado › Memória virtual.', warn: 'Não recomendado mexer.' },
+      { t: 'Pontos de restauração', f: 'Shadow copies em C:', g: 9.1, why: '4 pontos; o mais antigo de 03/08. O limite é a "Utilização máxima" da Proteção do Sistema.', how: [['Ver o espaço reservado', 'vssadmin list shadowstorage']], manual: 'Painel de Controle › Recuperação › Configurar Restauração do Sistema › Configurar › Utilização máxima.', warn: 'Apagar pontos remove o caminho de volta de atualizações e instalações.' }
+    ];
+    var html = cards.map(function (c) {
+      return '<div class="sys-card"><div class="row between"><b>' + c.t + '</b>' + elev() + '</div><span class="big">' + gb(c.g) + '</span><span class="evidence">' + esc(c.f) + '</span><p class="small muted" style="margin:0">' + c.why + '</p>' +
+        c.how.map(function (h) { return '<span class="small" style="font-weight:600">' + h[0] + '</span><div class="copy-row"><pre class="code">' + esc(h[1]) + '</pre><button type="button" class="icon-btn" data-toast="Comando copiado" title="Copiar">' + icon('copy', 15) + '</button></div>'; }).join('') +
+        (c.manual ? '<p class="small" style="margin:0"><span class="muted">Onde ajustar: </span>' + c.manual + '</p>' : '') +
+        '<p class="small warn-line" style="margin:0">' + icon('warn', 14) + c.warn + '</p></div>';
+    }).join('');
+    return head('Etapa 2 de 5 · somente leitura', 'Classificação dos candidatos', '<button type="button" class="btn">Reclassificar</button><button type="button" class="btn btn-primary ready">Montar plano ' + ARROW + '</button>') +
+      spec('<b>14 · Espaço do sistema (informativo)</b><ul><li>Referência: CCleaner e PC Manager mostram hibernação, paginação e pontos de restauração.</li><li>Hoje o mapa do volume mostra <span class="mono">hiberfil.sys</span> e <span class="mono">pagefile.sys</span> sem explicação. Esta aba explica e diz <b>como</b> reduzir.</li><li><b>v1 não executa</b>: são decisões de sistema com efeito colateral. Comandos para copiar e o caminho nas Configurações do Windows.</li><li>Leitura do tamanho dos pontos de restauração exige elevação; sem ela, o cartão mostra "tamanho desconhecido" em vez de estimar.</li></ul>') +
+      '<section class="card is-new fx-in">' + classifyTabs('x', { label: icon('cpu', 14) + ' Espaço do sistema', count: 3 }) +
+      '<div class="tab-panel stack" style="gap:12px"><p class="note" style="margin:0">' + icon('info', 15) + '<span>Somente leitura. Nada desta aba entra no plano: são ajustes do Windows que você decide fazer.</span></p><div class="sys-cards">' + html + '</div></div></section>';
+  }
+
+  /* ---------- 15 · Leitura rápida (MFT) ---------- */
+  function fMft() {
+    var fast = S.mft === 'mft';
+    var req = fast && !S.elevated ? '<div class="req warn">' + icon('shield', 16) + '<span class="grow">A leitura direta da MFT precisa de administrador. Sem elevação, a varredura usa o modo padrão.</span><button type="button" class="btn btn-sm" data-act="elevate">Reabrir como administrador</button></div>' :
+      fast ? '<div class="req ok">' + icon('check', 16, 2.4) + '<span class="grow">Elevado. A leitura é só da tabela de arquivos; nada é gravado.</span></div>' : '';
+    return head('Etapa 1 de 5 · somente leitura', 'Varredura do volume', '<button type="button" class="btn btn-primary ready"' + (fast && !S.elevated ? ' aria-disabled="true"' : '') + ' data-act="scan">' + icon('play', 14) + 'Varrer C:\\</button>') +
+      spec('<b>15 · Leitura rápida via MFT (NTFS)</b><ul><li>Referência: WizTree lê a Master File Table do NTFS em vez de percorrer pasta por pasta.</li><li>Só NTFS e só com elevação. FAT/exFAT/rede caem no modo padrão sem perguntar, com o motivo na linha do volume.</li><li>Mesmo resultado da varredura padrão (tamanhos, árvore). Os candidatos continuam saindo do catálogo; a MFT só acelera a leitura.</li><li>Depende do helper elevado (#21) ou de reabrir o app como administrador. Os tempos abaixo são exemplo, não medição.</li></ul>') +
+      '<section class="card is-new fx-in"><div class="card-head"><h2>Modo de leitura <span class="tag-new">novo</span></h2><span class="small muted">C:\\ · NTFS · SSD NVMe</span></div>' +
+      '<div class="decision"><fieldset><legend class="sr-only">Modo de leitura</legend>' +
+      '<label class="option"><input type="radio" name="mft" value="std" data-mft' + (!fast ? ' checked' : '') + '><span class="gi-name"><b>Padrão · percorre as pastas</b><span class="small muted">Sem elevação. Funciona em qualquer sistema de arquivos. Exemplo neste volume: ~3 min.</span></span></label>' +
+      '<label class="option"><input type="radio" name="mft" value="mft" data-mft' + (fast ? ' checked' : '') + '><span class="gi-name"><span class="row" style="gap:6px"><b>Rápida · lê a MFT</b>' + elev() + '</span><span class="small muted">Só NTFS. Exemplo neste volume: ~15 s.</span></span></label>' +
+      '</fieldset>' + req + '</div></section>' +
+      '<section class="kpis"><div class="kpi"><span class="small muted">Usado</span><span class="value">412,0 GB</span><span class="small muted">de 476,0 GB</span></div><div class="kpi"><span class="small muted">Livre</span><span class="value">64,0 GB</span><span class="small muted">13%</span></div><div class="kpi"><span class="small muted">Última varredura</span><span class="value text">ontem 21:14</span><span class="small muted">modo padrão · 3 min 08 s</span></div></section>';
+  }
+
+  /* ---------- 16 · Por tipo de arquivo ---------- */
+  function fTypes() {
+    var total = sum(TYPES), sel = TYPES.filter(function (t) { return t.k === S.typeSel; })[0], max = Math.max.apply(null, TYPES.map(function (t) { return t.gb; }));
+    var stack = '<div class="stack-bar" role="img" aria-label="Distribuição por tipo">' + TYPES.map(function (t) { return '<i class="' + (t.k === S.typeSel ? 'on' : '') + '" data-type="' + t.k + '" title="' + t.k + ' · ' + gb(t.gb) + '" style="flex:' + t.gb + '"></i>'; }).join('') + '</div>';
+    var list = '<div class="barlist">' + TYPES.map(function (t) {
+      return '<button type="button" class="bar-row pick" data-type="' + t.k + '" aria-pressed="' + (t.k === S.typeSel) + '"><span class="name">' + t.k + '</span><span class="track"><span style="width:' + (t.gb / max * 100).toFixed(1) + '%"></span></span><span class="num">' + gb(t.gb) + '</span></button>';
+    }).join('') + '</div>';
+    return head('Etapa 1 de 5 · somente leitura', 'Varredura do volume', '<button type="button" class="btn">Nova varredura</button><button type="button" class="btn btn-primary ready">Classificar candidatos ' + ARROW + '</button>') +
+      spec('<b>16 · Espaço por tipo de arquivo</b><ul><li>Referência: WinDirStat (lista de extensões) e TreeSize (tipos de arquivo).</li><li>Agregado durante a própria varredura: extensão → categoria fixa (tabela no domínio, sem I/O). Artefatos de projeto contam como categoria pelo nome da pasta.</li><li>Barras neutras: cor continua reservada para estado e tier. A categoria selecionada fica em destaque e lista as extensões que mais pesam.</li><li>Clicar numa extensão leva ao Filtro e busca (#17) já filtrado.</li></ul>') +
+      '<section class="kpis"><div class="kpi"><span class="small muted">Usado</span><span class="value">412,0 GB</span><span class="small muted">de 476,0 GB</span></div><div class="kpi"><span class="small muted">Maior categoria fora do sistema</span><span class="value text">Vídeo</span><span class="small muted">58,2 GB · 14%</span></div><div class="kpi"><span class="small muted">Arquivos lidos</span><span class="value">1.284.019</span><span class="small muted">3 min 08 s</span></div></section>' +
+      '<div class="grid-aside fx-in"><section class="card is-new"><div class="card-head"><h2>Por tipo de arquivo <span class="tag-new">novo</span></h2><span class="small muted mono">' + gb(total) + '</span></div>' + stack + list + '</section>' +
+      '<aside><section class="card"><h2>' + sel.k + '</h2><div class="kv"><span class="small muted">Total</span><span class="num">' + gb(sel.gb) + ' · ' + fmt(sel.gb / total * 100, 0) + '%</span></div><div class="divider"></div>' +
+      '<div class="stack" style="gap:8px">' + sel.ext.map(function (e) { return '<div class="kv"><span class="mono">' + esc(e[0]) + '</span><span class="num">' + gb(e[1]) + '</span></div>'; }).join('') + '</div><div class="divider"></div>' +
+      '<button type="button" class="btn btn-sm" data-toast="Abre o Filtro e busca com ' + esc(sel.ext[0][0]) + '">' + icon('search', 14) + 'Ver arquivos ' + esc(sel.ext[0][0]) + '</button></section></aside></div>';
+  }
+
+  /* ---------- 17 · Filtro e busca ---------- */
+  function fSearch() {
+    var exts = ['.iso', '.mp4', '.zip', '.tar', '.vhdx'];
+    var q = S.q.trim().toLowerCase();
+    var anyExt = exts.some(function (e) { return S.qExt[e]; });
+    var res = FILES.filter(function (f) {
+      return (!q || f.name.toLowerCase().indexOf(q) >= 0 || f.path.toLowerCase().indexOf(q) >= 0) && f.gb >= S.qMin && f.days >= S.qAge && (!anyExt || S.qExt[f.ext]);
+    }).sort(function (a, b) { return b.gb - a.gb; });
+    function mark(s) {
+      var e = esc(s); if (!q) return e;
+      var i = s.toLowerCase().indexOf(q); if (i < 0) return e;
+      return esc(s.slice(0, i)) + '<mark class="hl">' + esc(s.slice(i, i + q.length)) + '</mark>' + esc(s.slice(i + q.length));
+    }
+    var LIM = 6, shown = S.qAll ? res : res.slice(0, LIM);
+    var rows = res.length ? shown.map(function (f) {
+      return '<tr><td>' + mark(f.name) + '<span class="path">' + mark(f.path) + '</span></td><td class="num">' + fmt(f.gb, 1) + '</td><td class="small">' + (f.days ? 'há ' + f.days + ' dias' : 'hoje') + '</td><td><div class="row-actions"><button type="button" class="btn btn-sm" data-toast="Abre o mapa do volume na pasta do arquivo">' + icon('grid', 13) + 'No mapa</button></div></td></tr>';
+    }).join('') + (res.length > LIM ? '<tr><td colspan="4"><button type="button" class="fold-btn" style="margin:0" data-act="q-all">' + icon(S.qAll ? 'chevdown' : 'chevron', 13) + (S.qAll ? 'Mostrar só os ' + LIM + ' maiores' : 'Mostrar mais ' + (res.length - LIM)) + '</button></td></tr>' : '') :'<tr><td colspan="4"><p class="empty" style="margin:6px 0">Nenhum arquivo com esses filtros. <button type="button" class="link small" data-act="q-clear" style="border:0;background:none;color:var(--info);cursor:pointer">Limpar filtros</button></p></td></tr>';
+    var mins = [[0, 'Qualquer tamanho'], [1, '≥ 1 GB'], [2, '≥ 2 GB'], [5, '≥ 5 GB']].map(function (o) { return '<option value="' + o[0] + '"' + (S.qMin === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('');
+    var ages = [[0, 'Qualquer idade'], [90, 'Sem uso há 90+ dias'], [180, 'Sem uso há 180+ dias'], [365, 'Sem uso há 1+ ano']].map(function (o) { return '<option value="' + o[0] + '"' + (S.qAge === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('');
+    return head('Etapa 1 de 5 · somente leitura', 'Varredura do volume', '<button type="button" class="btn">Nova varredura</button><button type="button" class="btn btn-primary ready">Classificar candidatos ' + ARROW + '</button>') +
+      spec('<b>17 · Filtro e busca na varredura</b><ul><li>Referência: TreeSize e WizTree (busca por nome, tamanho, data, extensão).</li><li>Filtra sobre o que a varredura já guardou na sessão (os N maiores por pasta), sem varrer de novo. O rodapé diz isso para não prometer "todos os arquivos".</li><li>Somente leitura: daqui não se marca nada para remoção. "No mapa" abre o mapa do volume na pasta.</li><li>Filtros colados na tabela que filtram; sem modal.</li></ul>') +
+      '<section class="card is-new fx-in"><div class="card-head"><h2>Encontrar na varredura <span class="tag-new">novo</span></h2><span class="small muted mono">' + plural(res.length, 'resultado', 'resultados') + '</span></div>' +
+      '<div class="toolbar"><label class="search">' + icon('search', 15) + '<input class="input" type="search" placeholder="Nome ou caminho" value="' + esc(S.q) + '" data-q aria-label="Buscar por nome ou caminho"></label>' +
+      '<select class="select" data-qmin aria-label="Tamanho mínimo">' + mins + '</select><select class="select" data-qage aria-label="Idade">' + ages + '</select></div>' +
+      '<div class="chipset" role="group" aria-label="Extensão">' + exts.map(function (e) { return '<button type="button" class="fchip" data-ext="' + e + '" aria-pressed="' + !!S.qExt[e] + '">' + e + '</button>'; }).join('') + '</div>' +
+      '<div class="table-wrap"><table><thead><tr><th>Arquivo</th><th class="num">GB</th><th>Último uso</th><th><span class="sr-only">Ações</span></th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '<p class="small muted" style="margin:0">Busca nos 1.000 maiores arquivos guardados pela varredura de ontem 21:14.</p></section>';
+  }
+
+  /* ---------- 18 · Exportar varredura ---------- */
+  function fExport() {
+    var e = S.exp;
+    var cols = [['path', 'caminho'], ['size', 'bytes'], ['mtime', 'modificado'], ['tier', 'tier_candidato']].filter(function (c) { return e.fields[c[0]]; });
+    var sample = [['C:\\Users\\edils\\AppData\\Local\\Docker', 68719476736, '2026-11-27T20:02:11', 'D'], ['C:\\Users\\edils\\OneDrive', 55834574848, '2026-11-28T08:40:00', ''], ['C:\\Users\\edils\\Downloads', 33285996544, '2026-11-26T17:15:42', 'D']];
+    var keys = { path: 0, size: 1, mtime: 2, tier: 3 };
+    var prev = e.fmt === 'csv' ?
+      cols.map(function (c) { return c[1]; }).join(';') + '\n' + sample.map(function (r) { return cols.map(function (c) { var v = r[keys[c[0]]]; return c[0] === 'path' ? '"' + v + '"' : v; }).join(';'); }).join('\n') :
+      '{\n  "volume": "C:\\\\",\n  "varredura": "2026-11-27T21:14:03",\n  "itens": [\n' + sample.map(function (r) { return '    { ' + cols.map(function (c) { var v = r[keys[c[0]]]; return '"' + c[1] + '": ' + (typeof v === 'number' ? v : '"' + String(v).replace(/\\/g, '\\\\') + '"'); }).join(', ') + ' }'; }).join(',\n') + ',\n    …\n  ]\n}';
+    var depth = [['n1', 'Só o 1º nível', '12 linhas'], ['n3', 'Até o 3º nível', '~1.900 linhas'], ['top', 'Os 1.000 maiores arquivos', '1.000 linhas']].map(function (d) {
+      return '<label class="option"><input type="radio" name="dep" value="' + d[0] + '" data-dep' + (e.depth === d[0] ? ' checked' : '') + '><span class="gi-name"><b>' + d[1] + '</b><span class="small muted">' + d[2] + '</span></span></label>';
+    }).join('');
+    return head('Etapa 1 de 5 · somente leitura', 'Varredura do volume', '<button type="button" class="btn">Nova varredura</button><button type="button" class="btn">' + icon('download', 15) + 'Exportar varredura</button><button type="button" class="btn btn-primary ready">Classificar candidatos ' + ARROW + '</button>') +
+      spec('<b>18 · Exportar a varredura (CSV/JSON)</b><ul><li>Referência: TreeSize exporta a árvore para planilha.</li><li>Hoje só o relatório da limpeza é exportável (impressão/PNG/Markdown). Esta é a varredura, antes de qualquer limpeza.</li><li>Abre como gaveta lateral a partir de "Exportar varredura" (aqui aberta no lugar para revisão). Salva pelo diálogo nativo, como o PNG do relatório.</li><li>CSV com <span class="mono">;</span> e caminho entre aspas (abre direto no Excel pt-BR). Tamanho sempre em bytes, sem formatação.</li><li>O arquivo leva caminhos do seu perfil: o aviso fica colado no botão Salvar.</li></ul>') +
+      '<section class="card is-new fx-in"><div class="card-head"><h2>' + icon('download', 16) + ' Exportar varredura <span class="tag-new">novo</span></h2><span class="small muted">C:\\ · ontem 21:14</span></div>' +
+      '<div class="grid-2"><div class="stack" style="gap:14px">' +
+      '<div class="stack" style="gap:6px"><span class="label-caps">Formato</span><fieldset class="seg-ctl"><label><input class="sr-only" type="radio" name="ef" value="csv" data-ef' + (e.fmt === 'csv' ? ' checked' : '') + '>CSV</label><label><input class="sr-only" type="radio" name="ef" value="json" data-ef' + (e.fmt === 'json' ? ' checked' : '') + '>JSON</label></fieldset></div>' +
+      '<div class="stack" style="gap:6px"><span class="label-caps">Conteúdo</span><div class="decision" style="padding:10px"><fieldset>' + depth + '</fieldset></div></div>' +
+      '<div class="stack" style="gap:6px"><span class="label-caps">Colunas</span><div class="row">' + [['path', 'Caminho'], ['size', 'Tamanho (bytes)'], ['mtime', 'Modificado'], ['tier', 'Tier candidato']].map(function (c) { return '<label class="row" style="gap:6px;font-size:13px"><input type="checkbox" data-ecol="' + c[0] + '"' + (e.fields[c[0]] ? ' checked' : '') + (c[0] === 'path' ? ' disabled' : '') + '>' + c[1] + '</label>'; }).join('') + '</div></div>' +
+      '</div><div class="stack" style="gap:6px"><span class="label-caps">Prévia</span><pre class="code" style="max-height:220px">' + esc(prev) + '</pre></div></div>' +
+      '<div class="footer-actions"><p class="small warn-line" style="margin:0">' + icon('warn', 14) + 'O arquivo contém caminhos do seu perfil (nomes de pastas e arquivos).</p><button type="button" class="btn btn-primary" data-toast="Diálogo nativo: varredura-C-2026-11-27.' + e.fmt + '">' + icon('download', 15) + 'Salvar ' + e.fmt.toUpperCase() + '…</button></div></section>';
+  }
+
+  /* ---------- 19 · Vários volumes ---------- */
+  var volTimer = null;
+  function fVols() {
+    var sel = VOLS.filter(function (v) { return S.vols[v.k]; });
+    var cards = VOLS.map(function (v) {
+      var pct = v.used / v.cap * 100;
+      return '<label class="vol"><input type="checkbox" data-vol="' + v.k + '"' + (S.vols[v.k] ? ' checked' : '') + (S.volRun ? ' disabled' : '') + '><span class="gi-name"><span class="row" style="gap:8px">' + icon(v.ic, 15) + '<b class="mono">' + esc(v.root) + '</b><span class="small muted">' + v.fs + ' · ' + v.media + '</span></span>' +
+        '<span class="meter"><span style="width:' + pct.toFixed(0) + '%' + (pct > 85 ? ';background:var(--warn)' : '') + '"></span></span><span class="small muted" style="margin-top:4px">' + fmt(v.cap - v.used, 0) + ' GB livres de ' + fmt(v.cap, 0) + ' GB</span>' +
+        (v.note ? '<span class="small" style="margin-top:4px;color:var(--warn)">' + v.note + '</span>' : '') + '</span><span class="mono small muted">' + fmt(pct, 0) + '%</span></label>';
+    }).join('');
+    var prog = S.volRun ? '<section class="card fx-in"><div class="card-head"><h2>Varrendo ' + plural(sel.length, 'volume', 'volumes') + '</h2><span class="small muted">um de cada vez, na ordem</span></div><div>' + sel.map(function (v, i) {
+      var st = S.volStep > i ? 'done' : S.volStep === i ? 'run' : 'wait';
+      return '<div class="vprog"><b class="mono">' + esc(v.root) + '</b>' + (st === 'run' ? '<div class="indet"></div>' : st === 'done' ? '<span class="small" style="color:var(--ok)">' + icon('check', 13, 2.4) + ' concluído</span>' : '<span class="small muted">na fila</span>') +
+        '<span class="small mono muted">' + (st === 'done' ? fmt([1284019, 2903117, 310224, 88410][VOLS.indexOf(v)], 0) + ' arquivos' : st === 'run' ? '<span id="vp-n">0</span> arquivos' : '—') + '</span></div>';
+    }).join('') + '</div><div class="row"><button type="button" class="btn btn-sm" data-act="vol-cancel">Cancelar</button></div></section>' : '';
+    var runBtn = '<button type="button" class="btn btn-primary' + (sel.length && !S.volRun ? ' ready' : '') + '"' + (!sel.length || S.volRun ? ' aria-disabled="true"' : '') + ' data-act="vol-run">' + icon('play', 14) + (sel.length ? 'Varrer ' + plural(sel.length, 'volume', 'volumes') : 'Marque um volume') + '</button>';
+    var hasNet = sel.some(function (v) { return v.k === 'N'; });
+    return head('Etapa 1 de 5 · somente leitura', 'Varredura do volume', '') +
+      spec('<b>19 · Vários volumes na mesma sessão</b><ul><li>Referência: TreeSize e WinDirStat varrem várias unidades de uma vez.</li><li>Varre em sequência (não em paralelo: dois volumes no mesmo disco físico disputariam a leitura). Cada volume tem seu progresso; sem percentual, porque o total de arquivos não é conhecido.</li><li>Unidade de rede: somente análise. Nunca entra no plano (o <span class="mono">SafetyGuard</span> não garante semântica de Lixeira/links em SMB).</li><li>A barra de status mostra os volumes da sessão; o Histórico guarda um registro por volume.</li></ul>') +
+      '<section class="card is-new fx-in"><div class="card-head"><h2>Volumes <span class="tag-new">novo</span></h2><span class="small muted">' + plural(sel.length, 'selecionado', 'selecionados') + '</span></div><div class="vols">' + cards + '</div>' +
+      '<div class="footer-actions"><p class="small ' + (hasNet ? 'warn-line' : 'muted') + '" style="margin:0">' + (hasNet ? icon('warn', 14) + '\\\\nas\\fotos entra só na análise e no mapa; nada dele vai para o plano.' : 'Um volume de cada vez, na ordem. Cada um vira um registro no Histórico.') + '</p>' + runBtn + '</div></section>' + prog;
+  }
+  function runVols() {
+    var sel = VOLS.filter(function (v) { return S.vols[v.k]; }); if (!sel.length) return;
+    S.volRun = true; S.volStep = 0; busy('Varrendo ' + sel[0].root + ' · 1 de ' + sel.length); render(true);
+    var n = 0; clearInterval(volTimer);
+    volTimer = setInterval(function () {
+      n += 41733; var el = document.getElementById('vp-n'); if (el) el.textContent = n.toLocaleString('pt-BR');
+      if (n > 260000) { n = 0; S.volStep += 1; if (S.volStep >= sel.length) { clearInterval(volTimer); S.volRun = false; busy(null); toast(plural(sel.length, 'volume varrido', 'volumes varridos')); } else busy('Varrendo ' + sel[S.volStep].root + ' · ' + (S.volStep + 1) + ' de ' + sel.length); render(true); }
+    }, 140);
+  }
+
+  /* ---------- 20 · App em uso ---------- */
+  function fInUse() {
+    var open = S.chrome === 'open';
+    var rows = CHROME.map(function (c) {
+      var blocked = (c.app === 'chrome' && open) || c.app === 'discord';
+      var why = c.app === 'discord' ? 'Discord aberto (2 processos)' : 'Chrome aberto (3 processos)';
+      return '<tr class="' + (blocked ? 'blocked' : 'sel') + '"><td><input type="checkbox"' + (blocked ? ' disabled' : ' checked') + ' aria-label="' + esc(c.label) + '"></td><td>' + esc(c.label) + '<span class="path">' + esc(c.target) + '</span></td><td class="num">' + fmt(c.gb, 1) + '</td><td>' + (blocked ? pill('warn', 'em uso: ' + why) : pill('ok', 'livre', false)) + '</td></tr>';
+    }).join('');
+    var blockedGb = sum(CHROME.filter(function (c) { return (c.app === 'chrome' && open) || c.app === 'discord'; }));
+    var req = open ? '<div class="req warn">' + icon('warn', 16) + '<span class="grow"><b>Feche o Chrome</b> para liberar ' + gb(1.9) + '. O app não fecha programas por você.</span><button type="button" class="btn btn-sm" data-act="recheck">Verificar de novo</button></div>' :
+      '<div class="req ok">' + icon('check', 16, 2.4) + '<span class="grow">Chrome fechado. Os 2 itens voltaram para a seleção.</span></div>';
+    return head('Etapa 2 de 5 · somente leitura', 'Classificação dos candidatos', '<button type="button" class="btn">Reclassificar</button><button type="button" class="btn btn-primary ready">Montar plano ' + ARROW + '</button>') +
+      spec('<b>20 · Detectar app em uso</b><ul><li>Referência: CCleaner avisa e pula navegadores abertos.</li><li>Cada regra do catálogo ganha <span class="mono">process = ["chrome.exe"]</span>. Processo vivo → <span class="mono">BlockReason::InUse</span> (motivo novo, traduzido na UI), em vez de falhar item a item na execução.</li><li>Requisito colado no que ele libera: "Feche o Chrome" fica na tabela, com "Verificar de novo" ao lado.</li><li>O <span class="mono">SafetyGuard</span> rechecka antes de remover: se o app abriu entre a aprovação e a execução, o item vira "pulado: em uso" no relatório.</li><li>Pré-requisito da #1 (cache completo dos navegadores).</li></ul>') +
+      '<div class="grid-aside fx-in"><section class="card is-new">' + classifyTabs('A') +
+      '<div class="tab-panel stack" style="gap:12px">' + req +
+      '<div class="table-wrap"><table><thead><tr><th><span class="sr-only">Selecionar</span></th><th>Item</th><th class="num">GB</th><th>Estado</th></tr></thead><tbody>' + rows + '</tbody></table></div></div></section>' +
+      '<aside><section class="card"><h2>Seleção</h2><div class="kv">' + tier('A', true) + '<span class="num">' + gb(sum(CHROME) - blockedGb) + '</span></div><div class="kv"><span class="small muted">Bloqueado por app aberto</span><span class="num">' + gb(blockedGb) + '</span></div><div class="divider"></div><p class="small muted">Checado agora · ' + (open ? '2 apps abertos' : '1 app aberto') + '.</p></section></aside></div>';
+  }
+
+  /* ---------- 22 · Restaurar da Lixeira ---------- */
+  function fRestore() {
+    var avail = TRASHED.filter(function (r) { return !r.gone && !(S.restored && S.restore[r.id]); });
+    var picked = TRASHED.filter(function (r) { return S.restore[r.id] && !r.gone; });
+    var rows = TRASHED.map(function (r) {
+      var done = S.restored && S.restore[r.id];
+      return '<tr class="' + (r.gone ? 'blocked' : done ? '' : S.restore[r.id] ? 'sel' : '') + '"><td><input type="checkbox" data-rest="' + r.id + '"' + (r.gone || done ? ' disabled' : S.restore[r.id] ? ' checked' : '') + ' aria-label="' + esc(r.label) + '"></td><td>' + esc(r.label) + '<span class="path">' + esc(r.path) + '</span></td><td>' + tier(r.t) + '</td><td class="num">' + fmt(r.gb, 1) + '</td><td>' +
+        (r.gone ? pill('neutral', 'não está mais na Lixeira', false) : done ? pill('ok', 'restaurado ao local original') : pill('info', 'na Lixeira')) + '</td></tr>';
+    }).join('');
+    var canGo = picked.length && !S.restored;
+    return head('Etapa 5 de 5 · relatório', 'Relatório da limpeza', '<button type="button" class="btn">Copiar relatório (Markdown)</button><button type="button" class="btn">' + icon('download', 15) + 'PNG</button>') +
+      spec('<b>22 · Restaurar da Lixeira pelo app</b><ul><li>Referência: CleanMyMac permite desfazer parte das ações; Storage Sense não.</li><li>Só o que <b>esta execução</b> mandou para a Lixeira (o relatório já sabe quais itens e para onde foram). Não é um navegador da Lixeira inteira.</li><li>Item que o usuário já esvaziou ou restaurou por fora aparece como "não está mais na Lixeira", sem botão.</li><li>Restaurar devolve ao caminho original; se já existe algo lá, o item falha com motivo e nada é sobrescrito.</li></ul>') +
+      '<section class="kpis"><div class="kpi"><span class="small muted">Liberado</span><span class="value">18,6 GB</span><span class="small muted">previsto 19,1 GB</span></div><div class="kpi"><span class="small muted">Na Lixeira</span><span class="value" style="color:var(--info)">' + gb(sum(avail)) + '</span><span class="small muted">libera ao esvaziar</span></div><div class="kpi"><span class="small muted">Pendências</span><span class="value">1</span><span class="small muted">item pulado</span></div></section>' +
+      '<section class="card is-new fx-in"><div class="card-head"><h2>' + icon('undo', 16) + ' Desfazer pela Lixeira <span class="tag-new">novo</span></h2><span class="small muted">desta execução · hoje 14:32</span></div>' +
+      '<div class="table-wrap"><table><thead><tr><th><span class="sr-only">Selecionar</span></th><th>Item</th><th>Tier</th><th class="num">GB</th><th>Situação</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '<div class="footer-actions"><p class="small muted" style="margin:0">' + (S.restored ? icon('check', 14, 2.4) + ' ' + plural(picked.length, 'item restaurado', 'itens restaurados') + '. O espaço volta a ser ocupado.' : picked.length ? 'Volta ao local original. ' + gb(sum(picked)) + ' voltam a ocupar o disco.' : 'Marque o que quer de volta.') + '</p>' +
+      '<button type="button" class="btn btn-primary' + (canGo ? ' ready' : '') + '" data-act="restore"' + (canGo ? '' : ' aria-disabled="true"') + '>' + icon('undo', 15) + 'Restaurar ' + (picked.length ? plural(picked.length, 'item', 'itens') : 'selecionados') + '</button></div></section>';
+  }
+
+  /* ---------- Cartão de aprovação compartilhado (23, 25) ---------- */
+  function approveCard(extraStep, extraOk, ackText, msg) {
+    var chips = ['A', 'C', 'D'].map(function (t) {
+      var its = PLAN.filter(function (c) { return c.t === t; });
+      return '<label class="chip-tier on" style="--tc:var(--t' + t + ')"><input type="checkbox" checked><span class="chip-box" aria-hidden="true">' + icon('check', 11, 3) + '</span><span class="chip-txt"><b>' + t + ' · ' + TIERS[t] + '</b><span class="small muted">' + plural(its.length, 'item', 'itens') + ' · ' + gb(sum(its)) + '</span></span></label>';
+    }).join('');
+    var ready = extraOk;
+    return '<section class="card approve-card" aria-label="Aprovação"><div class="ap-sum">' +
+      '<div class="ap-kpi"><span class="small muted">Itens que vão rodar</span><span class="ap-v">' + PLAN.length + '</span></div>' +
+      '<div class="ap-kpi"><span class="small muted">Libera agora</span><span class="ap-v">' + gb(20.4) + '</span></div>' +
+      '<div class="ap-kpi"><span class="small muted">Recuperável pela Lixeira</span><span class="ap-v" style="color:var(--info)">' + gb(12.8) + '</span><span class="small muted">libera ao esvaziar</span></div></div>' +
+      '<div class="ap-ctrl"><div class="ap-step"><span class="label-caps"><span class="ap-n">1</span>Tiers que vão rodar</span><div class="chips">' + chips + '</div></div>' +
+      extraStep +
+      '<div class="ap-step"><span class="label-caps"><span class="ap-n">3</span>Confirmação</span><label class="ack' + (ready ? ' on' : '') + '" data-need="ack"><input type="checkbox" data-ack' + (ready ? ' checked' : '') + '><span>' + ackText + '</span></label></div>' +
+      '<p class="small muted ap-msg" aria-live="polite">' + msg + '</p>' +
+      '<div class="row"><button type="button" class="btn btn-primary' + (ready ? ' ready' : '') + '" data-act="approve" aria-disabled="' + !ready + '">Aprovar plano</button></div></div></section>';
+  }
+
+  /* ---------- 23 · Ponto de restauração ---------- */
+  function fRestorePoint() {
+    var step = '<div class="ap-step is-new" style="padding:10px;border-radius:10px"><span class="label-caps"><span class="ap-n">2</span>Proteção <span class="tag-new">novo</span></span>' +
+      '<div class="set-row" style="border:0;padding:4px 0"><span class="gi-name"><span class="row" style="gap:6px">Criar ponto de restauração antes do tier C ' + elev() + '</span><span class="small muted">Leva ~1 min. Se falhar, a execução não começa e você decide de novo.</span></span>' + sw('data-rp', S.rp) + '</div>' +
+      (S.rp ? '<p class="small muted" style="margin:0">' + icon('info', 13) + ' O Windows ignora um ponto novo se outro foi criado nas últimas 24 h; nesse caso a Execução mostra a data do ponto existente.</p>' : '<p class="small warn-line" style="margin:0">' + icon('warn', 14) + 'Sem ponto de restauração: o que for Definitivo não tem volta pelo Windows.</p>') + '</div>';
+    return head('Etapa 3 de 5 · revisão', 'Plano de limpeza', '<button type="button" class="btn">Voltar à seleção</button><button type="button" class="btn">' + icon('file') + 'plan.json</button>') +
+      spec('<b>23 · Ponto de restauração antes de executar</b><ul><li>Referência: CCleaner oferece ponto de restauração antes de mexer no registro.</li><li>Opt-in no próprio cartão de aprovação (passo 2), colado no Aprovar. Ligado por padrão só quando o plano tem tier C ou D.</li><li>Vira o primeiro passo da Execução guiada ("Passo 1 de n · ponto de restauração"), com resultado próprio no relatório.</li><li>Exige elevação: depende do helper elevado (#21). Sem helper, o interruptor fica desligado e trancado com o motivo.</li><li>Não substitui a Lixeira: protege configuração do sistema, não arquivos do usuário.</li></ul>') +
+      '<div class="fx-in">' + approveCard(step, S.rpAck, 'Revisei itens, riscos e destino. O que for <b>Definitivo</b> não pode ser desfeito pelo app.', S.rpAck ? icon('check', 14, 2.4) + ' Pronto para aprovar.' + (S.rp ? ' Ponto de restauração é o passo 1.' : '') : icon('info', 14) + ' Confirme a revisão do plano para aprovar.') + '</div>';
+  }
+
+  /* ---------- 24 · Simulação ---------- */
+  var dryTimer = null;
+  function fDryRun() {
+    var done = S.dryRun === 'done';
+    var rows = PLAN.map(function (p, i) {
+      var d = DRY[i], ico = { ok: 'check', skip: 'minus', ref: 'x' }[d.o];
+      var out = !done ? (S.dryRun === 'run' && i <= S.dryK ? (i === S.dryK ? '<span class="spin-ring" style="color:var(--info)"></span>' : '<span class="outcome ' + d.o + '">' + icon(ico, 14, 2.4) + d.why + '</span>') : '<span class="small muted">—</span>') : '<span class="outcome ' + d.o + '">' + icon(ico, 14, 2.4) + d.why + '</span>';
+      return '<tr><td>' + tier(p.t) + '</td><td>' + esc(p.label) + '<span class="path">' + esc(p.target) + '</span></td><td class="num">' + fmt(p.gb, 1) + '</td><td>' + out + '</td></tr>';
+    }).join('');
+    var c = { ok: 0, skip: 0, ref: 0 }; DRY.forEach(function (d) { c[d.o]++; });
+    return head('Etapa 3 de 5 · revisão', 'Plano de limpeza', '<button type="button" class="btn">Voltar à seleção</button><button type="button" class="btn">' + icon('file') + 'plan.json</button>') +
+      spec('<b>24 · Simulação da execução</b><ul><li>Referência: BleachBit tem "Visualizar" antes de limpar.</li><li>A gaveta <span class="mono">plan.json</span> já existe; o que falta é <b>rodar as guardas sem remover</b>: <span class="mono">SafetyGuard</span>, app em uso (#20), elevação e o tamanho medido agora, item a item.</li><li>Reaproveita <span class="mono">preview_tier</span> (já usado pela Execução) e não altera a aprovação: simular não aprova nem reconstrói o plano.</li><li>Resultado exportável em Markdown/JSON para anexar a um chamado ou revisão.</li><li>Nada é tocado no disco; a barra de status mostra "Simulando" para não parecer execução.</li></ul>') +
+      '<section class="card is-new fx-in"><div class="card-head"><h2>Simular antes de aprovar <span class="tag-new">novo</span></h2>' +
+      (done ? '<div class="row"><span class="outcome ok">' + icon('check', 14, 2.4) + c.ok + ' removeria</span><span class="outcome skip">' + icon('minus', 14, 2.4) + c.skip + ' pularia</span><span class="outcome ref">' + icon('x', 14, 2.4) + c.ref + ' recusaria</span></div>' : '<span class="small muted">nada é removido</span>') + '</div>' +
+      '<div class="table-wrap"><table><thead><tr><th>Tier</th><th>Item</th><th class="num">GB</th><th>O que a execução faria agora</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '<div class="footer-actions"><p class="small muted" style="margin:0">' + (done ? 'Simulado agora. Itens que pulariam ou seriam recusados continuam no plano; volte à seleção para tirá-los.' : 'Roda todas as guardas da execução sem remover nada.') + '</p><div class="row">' +
+      (done ? '<button type="button" class="btn" data-toast="Diálogo nativo: simulacao-2026-11-28.md">' + icon('download', 15) + 'Exportar</button><button type="button" class="btn" data-act="dry-run">Simular de novo</button>' : '<button type="button" class="btn btn-primary' + (S.dryRun === 'run' ? '' : ' ready') + '" data-act="dry-run"' + (S.dryRun === 'run' ? ' aria-disabled="true"' : '') + '>' + icon('play', 14) + 'Simular execução</button>') + '</div></div></section>' +
+      '<p class="small muted" style="margin:0">' + icon('info', 13) + ' O cartão de aprovação continua abaixo, como hoje.</p>';
+  }
+  function runDry() {
+    S.dryRun = 'run'; S.dryK = 0; busy('Simulando · nada é removido'); render(true);
+    clearInterval(dryTimer);
+    dryTimer = setInterval(function () { S.dryK += 1; if (S.dryK >= PLAN.length) { clearInterval(dryTimer); S.dryRun = 'done'; busy(null); } render(true); }, 420);
+  }
+
+  /* ---------- 25 · Sobrescrever ---------- */
+  function fShred() {
+    var dests = ['A', 'C', 'D'].map(function (t) {
+      var opts = '<button type="button" aria-pressed="' + (t !== 'A') + '">' + icon('trash', 13) + 'Lixeira</button><button type="button" aria-pressed="' + (t === 'A') + '">Definitivo</button>';
+      if (t === 'D') opts = '<button type="button" aria-pressed="' + !S.shred + '">' + icon('trash', 13) + 'Lixeira</button><button type="button" aria-pressed="false">Definitivo</button><button type="button" data-act="shred" aria-pressed="' + S.shred + '">Sobrescrever</button>';
+      return '<div class="dest-row">' + tier(t, true) + '<div class="dest" role="group" aria-label="Destino do tier ' + t + '">' + opts + '</div></div>';
+    }).join('');
+    var detail = S.shred ? '<div class="stack fx-in" style="gap:8px;margin-top:4px">' +
+      '<div class="req warn">' + icon('warn', 16) + '<span class="grow"><b>C:\\ é SSD NVMe.</b> Sobrescrever não garante apagar em SSD (o controlador grava em outro bloco). O item de C:\\ vai como Definitivo comum.</span></div>' +
+      '<div class="req ok">' + icon('check', 16, 2.4) + '<span class="grow"><b>D:\\ é HDD.</b> 1 passagem de zeros antes de remover. Mais lento: ~2 min por GB neste disco (exemplo).</span></div>' +
+      '<p class="small muted" style="margin:0">Para SSD, a proteção real é a criptografia do disco (BitLocker).</p></div>' : '';
+    var step = '<div class="ap-step is-new" style="padding:10px;border-radius:10px"><span class="label-caps"><span class="ap-n">2</span>Destino</span><div class="dest-rows">' + dests + '</div>' + detail + '</div>';
+    return head('Etapa 3 de 5 · revisão', 'Plano de limpeza', '<button type="button" class="btn">Voltar à seleção</button><button type="button" class="btn">' + icon('file') + 'plan.json</button>') +
+      spec('<b>25 · Remoção com sobrescrita</b> <span class="tag-dec">decisão</span><ul><li>Referência: BleachBit (shred) e CCleaner (wipe).</li><li>Terceiro destino, <b>só no tier D</b> (arquivos do usuário). Cache não tem dado sensível que justifique.</li><li><b>Problema técnico</b>: em SSD/NVMe a sobrescrita não é garantida (wear-leveling, TRIM, over-provisioning). O app detecta o tipo de mídia por volume e, em SSD, rebaixa para Definitivo com o motivo, em vez de prometer o que não cumpre.</li><li><b>Decisão de produto</b>: oferecer só para HDD, ou não oferecer. Recomendação técnica: não implementar até haver demanda real; o ganho é restrito a HDD.</li><li>Sobrescrever não passa pela Lixeira: o <span class="mono">Disposal</span> do tier D vira o terceiro valor, fixado no approve.</li></ul>') +
+      '<div class="fx-in">' + approveCard(step, false, 'Revisei itens, riscos e destino. O que for <b>Definitivo</b> ou <b>Sobrescrever</b> não pode ser desfeito.', icon('info', 14) + ' Confirme a revisão do plano para aprovar.') + '</div>';
+  }
+
+  /* ---------- 26 · Limpeza automática (tier A) ---------- */
+  function fAuto() {
+    var a = S.auto;
+    var rules = [['npm', 'npm cache', 6.4], ['pip', 'pip cache', 2.1], ['wu', 'Windows Update · Download', 2.7, true], ['dumps', 'Crash dumps', 0.8]];
+    var pick = '<div class="rule-pick">' + rules.map(function (r) {
+      return '<label class="' + (a.on ? '' : 'dis') + '"><input type="checkbox" data-arule="' + r[0] + '"' + (a.rules[r[0]] ? ' checked' : '') + (a.on ? '' : ' disabled') + '><span class="gi-name"><span>' + r[1] + '</span>' + (r[3] ? '<span class="small" style="color:var(--warn)">requer elevação: pulado sem helper</span>' : '') + '</span><span class="num">~' + gb(r[2]) + '</span></label>';
+    }).join('') + '</div>';
+    var n = rules.filter(function (r) { return a.rules[r[0]]; }).length;
+    var freq = [['daily', 'Diária'], ['weekly', 'Semanal · domingo 09:00'], ['monthly', 'Mensal · dia 1']].map(function (o) { return '<option value="' + o[0] + '"' + (a.freq === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('');
+    var canSave = a.on && a.ack && n;
+    var body = '<div class="st-panel cols"><section class="card is-new"><div class="card-head"><h2>Limpeza automática <span class="tag-dec">decisão</span></h2></div>' +
+      '<div class="set-rows"><div class="set-row"><span class="gi-name"><span>Limpar cache sozinho</span><span class="small muted">Só tier A, só as regras marcadas abaixo, sempre Definitivo.</span></span>' + sw('data-auto', a.on) + '</div>' +
+      '<div class="set-row' + (a.on ? '' : ' dis') + '"><span class="gi-name"><span>Quando</span><span class="small muted">Junto da varredura agendada.</span></span><select class="select" data-afreq' + (a.on ? '' : ' disabled') + '>' + freq + '</select></div></div>' +
+      '<span class="label-caps">Regras que rodam sem nova aprovação</span>' + pick +
+      '<label class="ack' + (a.ack ? ' on' : '') + (a.on ? '' : ' dis') + '"><input type="checkbox" data-aack' + (a.ack ? ' checked' : '') + (a.on ? '' : ' disabled') + '><span>Entendo que estas ' + plural(n, 'regra roda', 'regras rodam') + ' sem me perguntar. Se o catálogo mudar, a autorização cai e o app volta a pedir.</span></label>' +
+      '<div class="row"><button type="button" class="btn btn-primary' + (canSave ? ' ready' : '') + '"' + (canSave ? '' : ' aria-disabled="true"') + ' data-toast="Autorização salva · 1ª limpeza: dom 09:00">Autorizar ' + plural(n, 'regra', 'regras') + '</button></div></section>' +
+      '<section class="card"><h2>Como fica</h2><div class="set-rows">' +
+      '<div class="set-row"><span class="gi-name"><span>Barra de status</span><span class="small muted">o modo deixa de ser só "Aprovação explícita"</span></span>' + pill(a.on && a.ack ? 'warn' : 'ok', a.on && a.ack ? 'Aprovação explícita · ' + n + ' automáticas' : 'Aprovação explícita', false) + '</div>' +
+      '<div class="set-row"><span class="gi-name"><span>Depois de cada rodada</span><span class="small muted">notificação + registro no Histórico com o relatório</span></span>' + pill('neutral', 'sempre', false) + '</div>' +
+      '<div class="set-row"><span class="gi-name"><span>Tiers B, C e D</span><span class="small muted">nunca automáticos</span></span>' + pill('neutral', 'travado', false) + '</div></div>' +
+      '<p class="note" style="margin:0">' + icon('warn', 15) + '<span>Contradiz hoje a regra "nenhuma limpeza roda sem a sua aprovação" (notas da beta.6). Precisa de decisão antes de qualquer código.</span></p></section></div>';
+    return settingsShell('monitoramento', body,
+      spec('<b>26 · Limpeza automática do tier A</b> <span class="tag-dec">decisão</span><ul><li>Referência: Storage Sense e o Smart Cleaning do CCleaner limpam sozinhos.</li><li><b>Conflito</b>: o invariante "ExecuteService só aceita ApprovedPlan, e approve é o único caminho" continua. A proposta é uma <b>autorização persistida</b>: lista fechada de ids de regra + versão do catálogo. Cada rodada monta o plano só com elas e chama <span class="mono">approve</span> com essa autorização.</li><li>Catálogo mudou (versão nova do app) → autorização cai. Regra que exige elevação é pulada, não pede UAC sozinha.</li><li><span class="mono">SafetyGuard</span>, app em uso (#20) e exclusões valem igual. Falha vira status, nunca aborta.</li><li>Recomendação técnica: só depois de #20, e só tier A.</li></ul>'));
+  }
+
+  /* ---------- 28 · Perfis de seleção ---------- */
+  function fPresets() {
+    var p = PRESETS[S.preset];
+    var seg = '<fieldset class="seg-ctl" aria-label="Perfil de seleção">' + Object.keys(PRESETS).map(function (k) {
+      return '<label><input class="sr-only" type="radio" name="pr" value="' + k + '" data-preset' + (S.preset === k ? ' checked' : '') + '>' + PRESETS[k].label + '</label>';
+    }).join('') + '</fieldset>';
+    var eff = ['A', 'C', 'D'].map(function (t) { var tot = { A: 9, C: 11, D: 4 }[t]; return '<span>' + tier(t) + ' <span class="mono">' + p[t] + '/' + tot + '</span> <span class="muted">marcados</span></span>'; }).join('');
+    var gbSel = TIER_GB.A * p.A / 9 + TIER_GB.C * p.C / 11;
+    return head('Etapa 2 de 5 · somente leitura', 'Classificação dos candidatos', '<button type="button" class="btn">Reclassificar</button><button type="button" class="btn btn-primary ready">Montar plano ' + ARROW + '</button>') +
+      spec('<b>28 · Perfis de seleção</b><ul><li>Referência: CCleaner (Limpeza personalizada) e BleachBit (presets salvos).</li><li>Um perfil é só uma <b>seleção</b>: ids de regra/perfil de projeto marcados. Não muda tier, exclusão nem destino, e não aprova nada.</li><li>Aplicar um perfil marca e desmarca; itens bloqueados continuam bloqueados. Tier D nunca vem marcado por perfil.</li><li>Guardado no <span class="mono">localStorage</span> como o histórico (<span class="mono">dc-history</span>); entra no backup (#30).</li></ul>') +
+      '<section class="card is-new fx-in"><div class="card-head"><h2>' + icon('sliders', 16) + ' Perfil de seleção <span class="tag-new">novo</span></h2><button type="button" class="btn btn-sm" data-toast="Salvar seleção atual como perfil">Salvar seleção atual…</button></div>' +
+      seg + '<p class="small muted" style="margin:0">' + p.d + '</p><div class="preset-eff">' + eff + '<span><span class="muted">Seleção:</span> <b class="num">' + gb(gbSel) + '</b></span></div></section>' +
+      '<div class="grid-aside"><section class="card">' + classifyTabs('A') + '<div class="tab-panel"><p class="small muted" style="margin:0">Tabela de candidatos do tier A, como hoje, com as marcações do perfil aplicadas.</p></div></section>' +
+      '<aside><section class="card"><h2>Seleção</h2>' + ['A', 'C', 'D'].map(function (t) { return '<div class="kv">' + tier(t, true) + '<span class="num">' + plural(p[t], 'item', 'itens') + '</span></div>'; }).join('') + '<div class="divider"></div><p class="small muted">Mudou algo à mão? O perfil vira "Personalizado" até você salvar.</p></section></aside></div>';
+  }
+
+  /* ---------- 29 · Previsão ---------- */
+  function fForecast() {
+    var few = S.fc === 'few';
+    var data = few ? HIST.slice(-2) : HIST, cap = 476;
+    /* regressão linear simples sobre os pontos */
+    var n = data.length, sx = 0, sy = 0, sxx = 0, sxy = 0;
+    data.forEach(function (d) { sx += d[0]; sy += d[1]; sxx += d[0] * d[0]; sxy += d[0] * d[1]; });
+    var b = (n * sxy - sx * sy) / (n * sxx - sx * sx), a = (sy - b * sx) / n;
+    var last = data[n - 1][0], hit = (cap - a) / b, days = Math.round(hit - last);
+    var W = 460, H = 200, L = 34, R = 10, T = 16, B = 24, xmax = last + Math.max(days, 30) + 10, ymin = 360, ymax = 490;
+    function X(d) { return L + d / xmax * (W - L - R); } function Y(g) { return T + (ymax - g) / (ymax - ymin) * (H - T - B); }
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Espaço usado e tendência">' +
+      [380, 420, 460].map(function (g) { return '<line class="grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(g) + '" y2="' + Y(g) + '"/><text x="' + (L - 6) + '" y="' + (Y(g) + 4) + '" text-anchor="end">' + g + '</text>'; }).join('') +
+      '<line class="cap" x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(cap) + '" y2="' + Y(cap) + '"/><text class="cap-lbl" x="' + (L + 4) + '" y="' + (Y(cap) - 6) + '">capacidade 476 GB</text>' +
+      (few ? '' : '<polygon class="band" points="' + X(last) + ',' + Y(a + b * last) + ' ' + X(hit) + ',' + Y(cap + 6) + ' ' + X(hit) + ',' + Y(cap - 6) + '"/>' +
+        '<line class="trend" x1="' + X(last) + '" y1="' + Y(a + b * last) + '" x2="' + X(Math.min(hit, xmax)) + '" y2="' + Y(Math.min(a + b * xmax, cap)) + '"/>' +
+        '<text class="tr-lbl" x="' + (X(Math.min(hit, xmax)) - 4) + '" y="' + (Y(cap) + 16) + '" text-anchor="end">~' + days + ' dias</text>') +
+      '<polyline class="line" points="' + data.map(function (d) { return X(d[0]) + ',' + Y(d[1]); }).join(' ') + '"/>' +
+      data.map(function (d) { return '<circle class="pt" r="3.5" cx="' + X(d[0]) + '" cy="' + Y(d[1]) + '"/>'; }).join('') +
+      '<line class="ax" x1="' + L + '" x2="' + (W - R) + '" y1="' + (H - B) + '" y2="' + (H - B) + '"/>' +
+      '<text x="' + L + '" y="' + (H - 8) + '">03/08</text><text x="' + X(last) + '" y="' + (H - 8) + '" text-anchor="middle">hoje</text></svg>';
+    var grow = GROW.map(function (g) { return '<div class="diff-row"><span class="name" title="' + esc(g[0]) + '">' + esc(g[0]) + '</span><div class="diff-track"><span class="' + (g[1] > 0 ? 'grow' : 'shrink') + '" style="width:' + (Math.abs(g[1]) / 1.9 * 50).toFixed(1) + '%"></span></div><span class="num">' + (g[1] > 0 ? '+' : '−') + fmt(Math.abs(g[1]), 1) + ' GB/sem</span></div>'; }).join('');
+    return head('Análise · somente leitura', 'Histórico de varreduras', '<fieldset class="seg-ctl" aria-label="Dados do protótipo"><label><input class="sr-only" type="radio" name="fc" value="ok" data-fc' + (!few ? ' checked' : '') + '>8 varreduras</label><label><input class="sr-only" type="radio" name="fc" value="few" data-fc' + (few ? ' checked' : '') + '>2 varreduras</label></fieldset>') +
+      spec('<b>29 · Previsão de espaço</b><ul><li>Referência: nenhum concorrente mainstream; diferencial. Usa só o que já existe: o histórico <span class="mono">dc-history</span> no <span class="mono">localStorage</span>.</li><li>Regressão linear do espaço usado nas últimas varreduras do mesmo volume. Função pura no domínio do frontend, sem I/O.</li><li><b>Honestidade</b>: com menos de 4 varreduras ou intervalo menor que 14 dias, não há previsão, e o cartão diz por quê. Mostra "~N dias", nunca data exata; a faixa no gráfico é a incerteza.</li><li>"Cresce mais rápido" usa o diff entre varreduras que já existe (<span class="mono">DiffList</span>), normalizado por semana.</li><li>O seletor no cabeçalho é moldura do protótipo para ver os dois estados.</li></ul>') +
+      '<section class="kpis"><div class="kpi is-new"><span class="small muted">Disco cheio em <span class="tag-new">novo</span></span>' + (few ? '<span class="value text">Sem previsão</span><span class="small muted">precisa de 4+ varreduras em 14+ dias</span>' : '<span class="value">~' + days + ' dias</span><span class="small muted">tendência de ' + fmt(b * 7, 1) + ' GB/semana · 8 varreduras</span>') + '</div>' +
+      '<div class="kpi"><span class="small muted">Varreduras</span><span class="value">' + n + '</span><span class="small muted">desde 03/08</span></div><div class="kpi"><span class="small muted">Livre agora</span><span class="value">64,0 GB</span><span class="small muted">C:\\</span></div></section>' +
+      '<div class="grid-2 fx-in"><section class="card is-new forecast"><div class="card-head"><h2>Espaço usado em C:\\ e tendência</h2><span class="small muted">GB</span></div>' + svg +
+      (few ? '<p class="small muted" style="margin:0">' + icon('info', 13) + ' Com 2 pontos qualquer reta passa por eles: não é previsão. Faça mais varreduras (ou ligue a agendada).</p>' : '<div class="legend"><span><i class="key" style="background:var(--text)"></i>medido</span><span><i class="key" style="background:var(--warn)"></i>tendência</span><span><i class="key" style="background:var(--err)"></i>capacidade</span></div>') + '</section>' +
+      '<section class="card"><div class="card-head"><h2>Cresce mais rápido</h2><span class="small muted">média por semana</span></div><div class="diff">' + grow + '</div></section></div>';
+  }
+
+  /* ---------- 30 · Backup das configurações ---------- */
+  function fBackup() {
+    var prev = S.imp === 'preview' || S.imp === 'done';
+    var items = [
+      ['add', '+', 'Regra própria · <span class="mono">D:\\render\\cache</span>', 'tier C'],
+      ['add', '+', 'Regra própria · <span class="mono">%USERPROFILE%\\.cache\\whisper</span>', 'tier C'],
+      ['add', '+', 'Raiz de projetos · <span class="mono">E:\\trabalho</span>', 'unidade ausente agora'],
+      ['chg', '~', 'Exclusão · <span class="mono">D:\\fotos</span>', 'já existe; mantida'],
+      ['chg', '~', 'Idioma: English → Português', 'preferência'],
+      ['ref', '×', 'Regra própria · <span class="mono">C:\\Windows\\Installer</span>', 'recusada: exclusão obrigatória']
+    ];
+    var list = '<ul class="imp-list">' + items.map(function (i) { return '<li class="' + i[0] + '"><span class="sgn">' + i[1] + '</span><span>' + i[2] + '</span><span class="small muted">' + i[3] + '</span></li>'; }).join('') + '</ul>';
+    var body = '<div class="st-panel cols"><section class="card"><h2>Aparência e idioma</h2><p class="small muted" style="margin:0">(como hoje)</p></section>' +
+      '<section class="card is-new"><div class="card-head"><h2>Backup das configurações <span class="tag-new">novo</span></h2></div>' +
+      '<p class="small muted" style="margin:0">Regras próprias, exclusões, raízes e perfis de projeto, perfis de seleção, monitoramento e preferências. O histórico de varreduras não entra.</p>' +
+      '<div class="row"><button type="button" class="btn" data-toast="Diálogo nativo: disk-cleanup-config.json">' + icon('download', 15) + 'Exportar…</button><button type="button" class="btn" data-act="imp">' + icon('upload', 15) + 'Importar…</button></div>' +
+      (prev ? '<div class="stack fx-in" style="gap:10px"><div class="divider"></div><div class="row between"><b>disk-cleanup-config.json</b><span class="small muted">exportado em 02/11 · v0.1.0-beta.6</span></div>' + list +
+        (S.imp === 'done' ? '<div class="req ok">' + icon('check', 16, 2.4) + '<span class="grow">Importado: 5 alterações aplicadas, 1 recusada.</span></div>' :
+          '<label class="ack' + (S.impAck ? ' on' : '') + '" data-need="ack"><input type="checkbox" data-iack' + (S.impAck ? ' checked' : '') + '><span>Revisei as alterações. A recusada fica de fora.</span></label>' +
+          '<div class="row"><button type="button" class="btn" data-act="imp-cancel">Cancelar</button><button type="button" class="btn btn-primary' + (S.impAck ? ' ready' : '') + '" data-act="imp-apply" aria-disabled="' + !S.impAck + '">Aplicar 5 alterações</button></div>') + '</div>' : '') +
+      '</section></div>';
+    return settingsShell('geral', body,
+      spec('<b>30 · Importar e exportar configurações</b><ul><li>Referência: CCleaner (arquivo INI), BleachBit (cleaners personalizados em XML).</li><li>JSON versionado. Importar <b>nunca aplica direto</b>: mostra o diff (adiciona, muda, recusa) e só aplica com confirmação colada no botão.</li><li>Cada regra importada passa pelas mesmas guardas da tela de Regras: exclusão obrigatória não pode ser removida nem contornada; a regra que cai nela é recusada com o motivo.</li><li>Raiz em unidade ausente entra, com aviso; a varredura só a usa quando a unidade voltar.</li></ul>'));
+  }
+
+  /* ================= Moldura e render ================= */
+  function renderFlow(f) {
+    var el = document.getElementById('flow');
+    el.hidden = f.sec !== 'cleanup';
+    if (el.hidden) return;
+    el.innerHTML = STEPS.map(function (s, i) {
+      var n = i + 1, cur = n === f.step, done = n < f.step;
+      return (i ? '<span class="flow-sep' + (n <= f.step ? ' on' : '') + '" aria-hidden="true"></span>' : '') +
+        '<span class="flow-step' + (done ? ' done' : '') + (n > f.step + 1 ? ' locked' : '') + '"' + (cur ? ' aria-current="page"' : '') + '><span class="step-num">' +
+        (done ? icon('check', 12, 3) : n > f.step + 1 ? icon('lock', 11, 2.2) : n) + '</span>' + s + '</span>';
+    }).join('');
+  }
+  function render(soft) {
+    var f = F[S.i];
+    var lastGrp = null;
+    document.getElementById('pick').innerHTML = F.map(function (x, i) {
+      var sep = lastGrp && lastGrp !== x.grp ? '<span class="sec" aria-hidden="true"></span>' : ''; lastGrp = x.grp;
+      return sep + '<button type="button" data-f="' + i + '" aria-pressed="' + (i === S.i) + '" title="Seção ' + x.grp + '"><span class="n">' + String(x.n).padStart(2, '0') + '</span>' + x.short + (x.dec ? ' <span class="tag-dec">decisão</span>' : '') + '</button>';
+    }).join('');
+    var pb = document.querySelector('#pick [aria-pressed="true"]'); if (pb && pb.scrollIntoView && !soft) pb.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    document.querySelectorAll('#nav a').forEach(function (a) { if (a.getAttribute('data-sec') === f.sec) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    renderFlow(f);
+    var page = document.getElementById('page');
+    var y = window.scrollY;
+    var focusQ = document.activeElement && document.activeElement.hasAttribute && document.activeElement.hasAttribute('data-q');
+    page.innerHTML = f.render();
+    hydrate(page);
+    if (focusQ) { var qi = page.querySelector('[data-q]'); if (qi) { qi.focus(); qi.setSelectionRange(qi.value.length, qi.value.length); } }
+    var ex = document.getElementById('sb-extra');
+    var extra = f.n === 15 ? icon('zap', 13) + 'Leitura: ' + (S.mft === 'mft' && S.elevated ? 'MFT' : 'padrão') : f.n === 26 && S.auto.on && S.auto.ack ? icon('clock', 13) + 'Limpeza automática: dom 09:00' : '';
+    ex.hidden = !extra; ex.innerHTML = extra;
+    document.getElementById('sb-vol').textContent = f.n === 19 ? VOLS.filter(function (v) { return S.vols[v.k]; }).map(function (v) { return v.root; }).join(' + ') || '—' : 'C:\\';
+    document.getElementById('sb-mode').textContent = f.n === 26 && S.auto.on && S.auto.ack ? 'Aprovação explícita · ' + Object.keys(S.auto.rules).filter(function (k) { return S.auto.rules[k]; }).length + ' automáticas' : 'Aprovação explícita';
+    var pt = document.getElementById('pt'); if (pt) pt.textContent = String(f.n).padStart(2, '0') + ' · ' + f.short + ' (' + (S.i + 1) + '/' + F.length + ')';
+    if (soft) window.scrollTo(0, y);
+    try { history.replaceState(null, '', '#' + f.n); } catch (e) {}
+  }
+  function stopTimers() { [emptyTimer, simTimer, volTimer, dryTimer].forEach(clearInterval); if (S.empty === 'run') S.empty = 'idle'; if (S.sim !== 'done') S.sim = 'idle'; S.volRun = false; if (S.dryRun === 'run') S.dryRun = 'idle'; busy(null); }
+  function go(i) { stopTimers(); S.i = ((i % F.length) + F.length) % F.length; render(false); window.scrollTo(0, 0); }
+
+  document.addEventListener('click', function (e) {
+    var el;
+    if ((el = e.target.closest('[data-f]'))) return go(+el.getAttribute('data-f'));
+    if ((el = e.target.closest('#nav a'))) { e.preventDefault(); var sec = el.getAttribute('data-sec'); for (var k = 0; k < F.length; k++) if (F[k].sec === sec) return go(k); return; }
+    if ((el = e.target.closest('[data-vhd]'))) { var id = el.getAttribute('data-vhd'); S.vhdOpen[id] = !S.vhdOpen[id]; return render(true); }
+    if ((el = e.target.closest('[data-grp]'))) { var g = el.parentNode, o = g.getAttribute('data-open') !== 'true'; g.setAttribute('data-open', String(o)); el.setAttribute('aria-expanded', String(o)); return; }
+    if ((el = e.target.closest('[data-keep]'))) { e.preventDefault(); var kp = el.getAttribute('data-keep').split(':'); S.simKeep[kp[0]] = kp[1]; return render(true); }
+    if ((el = e.target.closest('[data-type]'))) { S.typeSel = el.getAttribute('data-type'); return render(true); }
+    if ((el = e.target.closest('[data-ext]'))) { var x = el.getAttribute('data-ext'); S.qExt[x] = !S.qExt[x]; return render(true); }
+    if ((el = e.target.closest('[data-act]'))) {
+      var a = el.getAttribute('data-act');
+      if (el.getAttribute('aria-disabled') === 'true' && a !== 'approve' && a !== 'imp-apply') return;
+      if (a === 'empty-run') runEmpty();
+      else if (a === 'empty-reset') { S.empty = 'idle'; render(true); }
+      else if (a === 'sim-run') runSim();
+      else if (a === 'sim-cancel') { clearInterval(simTimer); S.sim = 'idle'; busy(null); render(true); }
+      else if (a === 'elevate') { S.elevated = true; toast('UAC: o app reabre elevado (simulado)'); render(true); }
+      else if (a === 'scan') toast('Varredura iniciada · modo ' + (S.mft === 'mft' ? 'MFT' : 'padrão'));
+      else if (a === 'q-clear') { S.q = ''; S.qMin = 0; S.qAge = 0; S.qExt = {}; render(true); }
+      else if (a === 'q-all') { S.qAll = !S.qAll; render(true); }
+      else if (a === 'vol-run') runVols();
+      else if (a === 'vol-cancel') { clearInterval(volTimer); S.volRun = false; busy(null); render(true); }
+      else if (a === 'recheck') { S.chrome = 'closed'; toast('Verificado agora: Chrome fechado'); render(true); }
+      else if (a === 'restore') { S.restored = true; toast('Restaurado ao local original'); render(true); }
+      else if (a === 'dry-run') runDry();
+      else if (a === 'shred') { S.shred = !S.shred; render(true); }
+      else if (a === 'imp') { S.imp = 'preview'; S.impAck = false; render(true); }
+      else if (a === 'imp-cancel') { S.imp = 'idle'; render(true); }
+      else if (a === 'imp-apply' || a === 'approve') {
+        var ok = a === 'approve' ? (F[S.i].n === 23 ? S.rpAck : false) : S.impAck;
+        if (!ok) { var need = document.querySelector('[data-need="ack"]'); if (need) { need.classList.remove('attn'); void need.offsetWidth; need.classList.add('attn'); var inp = need.querySelector('input'); if (inp) inp.focus(); } return; }
+        if (a === 'imp-apply') { S.imp = 'done'; render(true); } else toast('Plano aprovado' + (S.rp ? ' · passo 1: ponto de restauração' : ''));
+      }
+      return;
+    }
+    if ((el = e.target.closest('[data-toast]'))) toast(el.getAttribute('data-toast'));
+  });
+  document.addEventListener('input', function (e) { if (e.target.hasAttribute('data-q')) { S.q = e.target.value; render(true); } });
+  document.addEventListener('change', function (e) {
+    var t = e.target;
+    if (t.hasAttribute('data-ek')) { S.emptyKind = t.value; render(true); }
+    else if (t.hasAttribute('data-bin')) { S.binOn = t.checked; render(true); }
+    else if (t.hasAttribute('data-binage')) { S.binAge = +t.value; render(true); }
+    else if (t.hasAttribute('data-mft')) { S.mft = t.value; render(true); }
+    else if (t.hasAttribute('data-qmin')) { S.qMin = +t.value; render(true); }
+    else if (t.hasAttribute('data-qage')) { S.qAge = +t.value; render(true); }
+    else if (t.hasAttribute('data-ef')) { S.exp.fmt = t.value; render(true); }
+    else if (t.hasAttribute('data-dep')) { S.exp.depth = t.value; render(true); }
+    else if (t.hasAttribute('data-ecol')) { S.exp.fields[t.getAttribute('data-ecol')] = t.checked; render(true); }
+    else if (t.hasAttribute('data-vol')) { S.vols[t.getAttribute('data-vol')] = t.checked; render(true); }
+    else if (t.hasAttribute('data-rest')) { S.restore[t.getAttribute('data-rest')] = t.checked; render(true); }
+    else if (t.hasAttribute('data-rp')) { S.rp = t.checked; render(true); }
+    else if (t.hasAttribute('data-ack')) { S.rpAck = t.checked; render(true); }
+    else if (t.hasAttribute('data-auto')) { S.auto.on = t.checked; if (!t.checked) S.auto.ack = false; render(true); }
+    else if (t.hasAttribute('data-afreq')) { S.auto.freq = t.value; render(true); }
+    else if (t.hasAttribute('data-arule')) { S.auto.rules[t.getAttribute('data-arule')] = t.checked; S.auto.ack = false; render(true); }
+    else if (t.hasAttribute('data-aack')) { S.auto.ack = t.checked; render(true); }
+    else if (t.hasAttribute('data-preset')) { S.preset = t.value; render(true); }
+    else if (t.hasAttribute('data-fc')) { S.fc = t.value; render(true); }
+    else if (t.hasAttribute('data-iack')) { S.impAck = t.checked; render(true); }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.target.closest('input,select,textarea')) return;
+    if (e.key === 'ArrowRight') go(S.i + 1); else if (e.key === 'ArrowLeft') go(S.i - 1);
+  });
+
+  /* Barra do protótipo: índice, anterior/próxima e tema (atalho; no app o tema fica em Configurações). */
+  function protoBar() {
+    var bar = document.createElement('div');
+    bar.className = 'proto-bar'; bar.setAttribute('aria-label', 'Controles do protótipo');
+    bar.innerHTML = '<a href="../index.html" title="Todos os protótipos">' + icon('grid', 14) + '</a>' +
+      '<button type="button" id="pv" title="Proposta anterior (←)">' + icon('left', 14, 2) + '</button>' +
+      '<span class="t" id="pt"></span>' +
+      '<button type="button" id="pn" title="Próxima proposta (→)">' + icon('chevron', 14, 2) + '</button><span class="sep"></span>' +
+      '<button type="button" id="pth" title="Atalho do protótipo: no app o tema fica em Configurações"></button>';
+    document.body.appendChild(bar);
+    document.getElementById('pv').onclick = function () { go(S.i - 1); };
+    document.getElementById('pn').onclick = function () { go(S.i + 1); };
+    var th = document.getElementById('pth');
+    function syncTh() { var d = root.getAttribute('data-theme') === 'dark'; th.innerHTML = icon(d ? 'sun' : 'moon', 14) + '<span class="lbl">' + (d ? 'Claro' : 'Escuro') + '</span>'; }
+    th.onclick = function () { var m = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'; root.setAttribute('data-theme', m); try { localStorage.setItem('dc-theme-mode', m); } catch (e) {} syncTh(); };
+    syncTh();
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    hydrate(document);
+    protoBar();
+    var h = +(location.hash || '').slice(1), idx = 0;
+    F.forEach(function (x, i) { if (x.n === h) idx = i; });
+    S.i = idx;
+    render(false);
+  });
+})();
+</script>
+</body>
+</html>

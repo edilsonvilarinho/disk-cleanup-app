@@ -15,6 +15,8 @@ primário monocromático, cor só para estado e categoria; Inter + JetBrains Mon
 | `prototypes/menu/08b-fluxo-otimizado.html` | **Referência atual**: barra de status, Plano e Execução otimizados |
 | `prototypes/menu/13-funcionalidades.html` | Proposta: as 10 novas funcionalidades encaixadas nas telas do 08b (setas ← → trocam a proposta) |
 | `prototypes/release-notes/index.html` | Notas de versão pt/en depois de atualizar: 01 modal, **02 gaveta (aprovada e implementada)**, 03 tour no lugar |
+| `prototypes/funcionalidades-v2/02-tela-final.html` | **Em revisão:** as 19 funcionalidades já encaixadas nas telas reais, sem moldura de protótipo e sem abas novas. Navega como o app (barra lateral, etapas, abas das Configurações) |
+| `prototypes/funcionalidades-v2/01-propostas.html` | Base do 02 (não é o resultado final): as 19 funcionalidades com tela da comparação com concorrentes (WizTree, TreeSize, CCleaner, BleachBit, Storage Sense, Czkawka), na tela real do 08b. Setas ← → trocam a proposta; `#n` na URL abre a proposta n; "decisão" marca as que dependem de decisão de produto |
 | `prototypes/configuracoes/01-abas.html` | **Aprovado e implementado:** Configurações em abas e histórico de versões agrupado por série (barra do protótipo: Dados › Hoje / 1 ano) |
 
 Abrir no navegador (funciona via `file://`, sem servidor). Dados de exemplo.
