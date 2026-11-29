@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useHistoryStore } from '../../application/stores/history'
+import { forecastFull, FORECAST_MIN_SCANS, FORECAST_MIN_SPAN_DAYS } from '../../domain/forecast'
 import { DETAIL_LIMIT, DIFF_LIMIT, HISTORY_LIMIT, largestEntries } from '../../domain/history'
 import BarList from '../components/BarList.vue'
 import DiffList from '../components/DiffList.vue'
@@ -23,6 +24,18 @@ const rows = computed(() =>
   snapshots.value.map((s, i) => ({ s, delta: i > 0 ? s.usedBytes - snapshots.value[i - 1]!.usedBytes : null })).reverse(),
 )
 const points = computed(() => snapshots.value.map((s) => ({ id: s.id, at: s.at, usedBytes: s.usedBytes })))
+/** Disco cheio no ritmo das varreduras recentes do mesmo volume (nunca uma data exata). */
+const forecast = computed(() => forecastFull(snapshots.value))
+const forecastValue = computed(() => {
+  const f = forecast.value
+  if (f.kind === 'days') return t('history.forecastDays', { n: count(f.days) })
+  return t(`history.forecast_${f.kind}`)
+})
+const forecastHint = computed(() => {
+  const f = forecast.value
+  if (f.kind === 'insufficient') return t('history.forecastNeeds', { min: FORECAST_MIN_SCANS, days: FORECAST_MIN_SPAN_DAYS })
+  return t('history.forecastPace', { size: signedGb(f.perWeekBytes), n: f.scans })
+})
 const highlight = computed(() => [history.from?.id, history.to?.id].filter((id): id is string => !!id))
 
 /** Só é lido dentro do bloco com histórico: há ao menos uma varredura. */
@@ -105,6 +118,7 @@ function clearAll() {
         :hint="previous ? t('history.range', { from: date(first!.at, false), to: date(latest.at, false) }) : ''"
         data-test="kpi-period"
       />
+      <KpiCard :label="t('history.forecastLabel', { root: latest.volumeRoot })" :value="forecastValue" :hint="forecastHint" data-test="kpi-forecast" />
     </section>
 
     <section class="card">

@@ -3,7 +3,7 @@ import type { LanguagePreference } from '../../i18n/i18n'
 import type { UserRule } from '../../domain/models'
 import type { ClassifyRequest } from '../gateway'
 import type { ScanSchedule } from '../../domain/monitor'
-import { DEFAULT_SETTINGS, sanitizeSettings, type LowSpaceGb, type MinIdleDays, type Settings, type ThemeMode, type TrashMinAgeDays } from '../settings'
+import { DEFAULT_SETTINGS, MAX_PRESETS, sanitizeSettings, type LowSpaceGb, type MinIdleDays, type Settings, type ThemeMode, type TrashMinAgeDays } from '../settings'
 
 /** Acrescenta caminho aparado; `null` se vazio ou já existente (sem diferenciar maiúsculas). */
 function addPath(list: readonly string[], path: string): string[] | null {
@@ -13,7 +13,7 @@ function addPath(list: readonly string[], path: string): string[] | null {
 }
 
 export const useSettingsStore = defineStore('settings', {
-  state: (): Settings => ({ ...DEFAULT_SETTINGS, extraExclusions: [], projectRoots: [], userRules: [], disabledProfiles: [] }),
+  state: (): Settings => ({ ...DEFAULT_SETTINGS, extraExclusions: [], projectRoots: [], userRules: [], disabledProfiles: [], selectionPresets: [] }),
   getters: {
     /** O que a classificação recebe destas Configurações. */
     classifyRequest(): ClassifyRequest {
@@ -45,6 +45,7 @@ export const useSettingsStore = defineStore('settings', {
         disabledProfiles: [...this.disabledProfiles],
         findOrphans: this.findOrphans,
         trashMinAgeDays: this.trashMinAgeDays,
+        selectionPresets: this.selectionPresets.map((p) => ({ name: p.name, ids: [...p.ids] })),
         backgroundEnabled: this.backgroundEnabled,
         lowSpaceGb: this.lowSpaceGb,
         schedule: this.schedule,
@@ -132,6 +133,20 @@ export const useSettingsStore = defineStore('settings', {
       this.disabledProfiles = this.disabledProfiles.includes(id)
         ? this.disabledProfiles.filter((p) => p !== id)
         : [...this.disabledProfiles, id]
+      this.persist()
+    },
+    /** Salva (ou substitui, pelo nome) um perfil de seleção. */
+    savePreset(name: string, ids: string[]): boolean {
+      const clean = name.trim()
+      if (!clean) return false
+      const others = this.selectionPresets.filter((p) => p.name.toLowerCase() !== clean.toLowerCase())
+      if (others.length >= MAX_PRESETS) return false
+      this.selectionPresets = [...others, { name: clean, ids: [...ids] }]
+      this.persist()
+      return true
+    },
+    removePreset(name: string) {
+      this.selectionPresets = this.selectionPresets.filter((p) => p.name !== name)
       this.persist()
     },
     setTrashMinAgeDays(days: TrashMinAgeDays) {

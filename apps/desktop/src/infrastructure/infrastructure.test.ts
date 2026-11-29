@@ -260,6 +260,7 @@ describe('browserTheme', () => {
       disabledProfiles: ['rust'],
       findOrphans: false,
       trashMinAgeDays: 7 as const,
+      selectionPresets: [{ name: 'Notebook', ids: ['npm-cache'] }],
       backgroundEnabled: true,
       lowSpaceGb: 25 as const,
       schedule: 'weekly' as const,

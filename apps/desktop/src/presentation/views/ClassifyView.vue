@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useClassificationStore, type ClassificationTab } from '../../application/stores/classification'
 import { MIN_IDLE_OPTIONS, TRASH_AGE_OPTIONS, type MinIdleDays, type TrashMinAgeDays } from '../../application/settings'
 import { useSettingsStore } from '../../application/stores/settings'
 import type { CandidateDto, SkippedDto } from '../../domain/models'
 import { inUseGroups } from '../../domain/inUse'
+import { BUILT_IN_PRESETS, matchingPreset, presetSelection, savablePreset, type BuiltInPreset } from '../../domain/presets'
 import { TIERS } from '../../domain/selection'
 import AppIcon from '../components/AppIcon.vue'
 import TierBadge from '../components/TierBadge.vue'
@@ -19,6 +20,20 @@ const reload = () => store.load(settings.classifyRequest, settings.minIdleDays)
 const hasProjects = computed(() => store.visible.some((c) => c.project !== null))
 const hasFiles = computed(() => store.visible.some((c) => c.origin === 'file' || c.origin === 'duplicate' || c.origin === 'orphan'))
 const inUse = computed(() => inUseGroups(store.visible))
+
+/** Perfil que bate com a seleção atual; mexer à mão vira "personalizada". */
+const preset = computed(() => matchingPreset(store.selected, store.candidates, settings.minIdleDays, settings.selectionPresets))
+const presetName = ref('')
+function onPreset(event: Event) {
+  const value = (event.target as HTMLSelectElement).value
+  const saved = value.startsWith('saved:') ? settings.selectionPresets[Number(value.slice(6))] : undefined
+  const ref = saved ? { kind: 'saved' as const, ids: saved.ids } : { kind: value as BuiltInPreset }
+  store.applySelection(presetSelection(ref, store.candidates, settings.minIdleDays))
+}
+function savePreset() {
+  if (settings.savePreset(presetName.value, savablePreset(store.selected, store.candidates))) presetName.value = ''
+}
+const activeSaved = computed(() => (preset.value.startsWith('saved:') ? settings.selectionPresets[Number(preset.value.slice(6))] : undefined))
 const findDuplicates = () => store.findDuplicates(settings.classifyRequest, settings.minIdleDays)
 
 function onMinIdle(event: Event) {
@@ -216,7 +231,15 @@ function skipText(s: SkippedDto): string {
 
     <aside style="display: flex; flex-direction: column; gap: 16px">
       <section class="card" :aria-label="t('classify.selection')">
-        <h2>{{ t('classify.selection') }}</h2>
+        <div class="card-head" style="align-items: center">
+          <h2>{{ t('classify.selection') }}</h2>
+          <select class="select" data-test="preset" :aria-label="t('classify.preset')" :value="preset" @change="onPreset">
+            <option v-for="p in BUILT_IN_PRESETS" :key="p" :value="p">{{ t(`classify.presets.${p}`) }}</option>
+            <option v-for="(p, i) in settings.selectionPresets" :key="p.name" :value="`saved:${i}`">{{ p.name }}</option>
+            <option value="custom" disabled>{{ t('classify.presets.custom') }}</option>
+          </select>
+        </div>
+        <p class="small muted" style="margin: 0" data-test="preset-hint">{{ t(`classify.presetHint.${preset.startsWith('saved:') ? 'saved' : preset}`) }}</p>
         <div v-for="total in store.totals" :key="total.tier" class="kv">
           <TierBadge :tier="total.tier" />
           <span class="small"><span class="muted">{{ t(total.count === 1 ? 'common.item' : 'common.items', { n: total.count }) }}</span> · <span class="num">{{ gb(total.bytes) }}</span></span>
@@ -226,6 +249,13 @@ function skipText(s: SkippedDto): string {
           <span>{{ t('classify.total') }}</span><span class="num" style="font-size: 18px">{{ gb(store.total.bytes) }}</span>
         </div>
         <span class="small muted">{{ t('classify.selected', { n: store.total.count }) }}</span>
+        <div class="divider" />
+        <!-- Salvar fica colado na seleção que ele guarda. -->
+        <form class="field" style="flex-wrap: wrap" data-test="preset-save" @submit.prevent="savePreset">
+          <input v-model="presetName" class="select" style="flex: 1 1 120px; min-width: 0" maxlength="40" :placeholder="t('classify.presetName')" :aria-label="t('classify.presetName')" />
+          <button type="submit" class="btn" :disabled="!presetName.trim()">{{ t('classify.presetSave') }}</button>
+        </form>
+        <button v-if="activeSaved" type="button" class="btn" data-test="preset-remove" @click="settings.removePreset(activeSaved.name)">{{ t('classify.presetRemove', { name: activeSaved.name }) }}</button>
       </section>
     </aside>
   </div>

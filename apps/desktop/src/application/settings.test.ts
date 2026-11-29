@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createApp } from 'vue'
 import { fakeGateway } from '../test/fakeGateway'
 import { gatewayPlugin } from './gatewayPlugin'
-import { DEFAULT_SETTINGS, sanitizeSettings, settingsPlugin, type SettingsStorage } from './settings'
+import { DEFAULT_SETTINGS, MAX_PRESETS, sanitizeSettings, settingsPlugin, type SettingsStorage } from './settings'
 import { useSettingsStore } from './stores/settings'
 import { ThemeController } from './theme'
 
@@ -38,6 +38,7 @@ describe('sanitizeSettings', () => {
       disabledProfiles: [],
       findOrphans: false,
       trashMinAgeDays: 30,
+      selectionPresets: [],
       backgroundEnabled: false,
       lowSpaceGb: 15,
       schedule: 'off',
@@ -65,6 +66,7 @@ describe('sanitizeSettings', () => {
         disabledProfiles: ['node', 'node', 1],
         findOrphans: true,
         trashMinAgeDays: 90,
+        selectionPresets: [{ name: ' Dev ', ids: ['a', 1] }, { name: 'dev', ids: [] }, { name: '', ids: [] }, 'x', { name: 'Sem ids' }],
         backgroundEnabled: false,
         lowSpaceGb: 15,
         schedule: 'off',
@@ -87,6 +89,10 @@ describe('sanitizeSettings', () => {
       disabledProfiles: ['node'],
       findOrphans: true,
       trashMinAgeDays: 90,
+      selectionPresets: [
+        { name: 'Dev', ids: ['a'] },
+        { name: 'Sem ids', ids: [] },
+      ],
       backgroundEnabled: false,
       lowSpaceGb: 15,
       schedule: 'off',
@@ -100,6 +106,22 @@ describe('sanitizeSettings', () => {
 })
 
 describe('settings store', () => {
+  it('perfis de seleção: nome obrigatório, mesmo nome substitui e há um limite', () => {
+    const storage = memory()
+    const store = setup(storage)
+    expect(store.savePreset('   ', ['a'])).toBe(false)
+    expect(store.savePreset('Dev', ['a'])).toBe(true)
+    expect(store.savePreset(' dev ', ['b'])).toBe(true)
+    expect(store.selectionPresets).toEqual([{ name: 'dev', ids: ['b'] }])
+    for (let i = 1; i < MAX_PRESETS; i++) expect(store.savePreset(`P${i}`, [])).toBe(true)
+    expect(store.selectionPresets).toHaveLength(MAX_PRESETS)
+    expect(store.savePreset('Um a mais', [])).toBe(false)
+    // Substituir um existente continua valendo no limite.
+    expect(store.savePreset('P1', ['z'])).toBe(true)
+    store.removePreset('P1')
+    expect(store.selectionPresets).toHaveLength(MAX_PRESETS - 1)
+  })
+
   it('carrega do armazenamento e salva a cada mudança', () => {
     const storage = memory({ language: 'pt', theme: 'light' })
     const store = setup(storage)
@@ -127,6 +149,7 @@ describe('settings store', () => {
       disabledProfiles: [],
       findOrphans: false,
       trashMinAgeDays: 30,
+      selectionPresets: [],
       backgroundEnabled: false,
       lowSpaceGb: 15,
       schedule: 'off',

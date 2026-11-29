@@ -337,6 +337,36 @@ describe('Classificação', () => {
     expect(classify.mock.calls[1]![0].trashMinAgeDays).toBe(90)
   })
 
+  it('perfis de seleção marcam por regra, reconhecem a seleção e podem ser salvos e excluídos', async () => {
+    const withProject = {
+      ...classification,
+      candidates: [...classification.candidates, candidate('project:D:\\old\\node_modules', 'C', 2, { origin: 'project', project: 'D:\\old', idleDays: 400 })],
+    }
+    const { wrapper, saved } = await mountApp('/classificacao', fakeGateway({ classify: vi.fn(async () => withProject) }))
+    const preset = () => (wrapper.get('[data-test="preset"]').element as HTMLSelectElement).value
+    expect(preset()).toBe('deep')
+    await wrapper.get('[data-test="preset"]').setValue('quick')
+    expect(wrapper.get('[data-test="total"]').text()).toContain('11,2 GB')
+    expect(preset()).toBe('quick')
+    expect(wrapper.get('[data-test="preset-hint"]').text()).toContain('Só o tier A')
+    await wrapper.get('[data-test="preset"]').setValue('dev')
+    expect(wrapper.get('[data-test="total"]').text()).toContain('13,2 GB')
+
+    // Mexer à mão vira "personalizada"; salvar guarda e reconhece.
+    await wrapper.get('[data-test="row"] input[type="checkbox"]').setValue(false)
+    expect(preset()).toBe('custom')
+    await wrapper.get('[data-test="preset-save"] input').setValue(' Notebook ')
+    await wrapper.get('[data-test="preset-save"]').trigger('submit')
+    expect(saved.at(-1)!.selectionPresets).toEqual([{ name: 'Notebook', ids: ['nvidia-dxcache', 'project:D:\\old\\node_modules'] }])
+    expect(preset()).toBe('saved:0')
+    await wrapper.get('[data-test="preset"]').setValue('deep')
+    await wrapper.get('[data-test="preset"]').setValue('saved:0')
+    expect(wrapper.get('[data-test="total"]').text()).toContain('6,8 GB')
+    await wrapper.get('[data-test="preset-remove"]').trigger('click')
+    expect(saved.at(-1)!.selectionPresets).toEqual([])
+    expect(preset()).toBe('custom')
+  })
+
   it('mostra carregamento enquanto classifica', async () => {
     const classify = vi.fn(() => new Promise<typeof classification>(() => {}))
     const { wrapper } = await mountApp('/classificacao', fakeGateway({ classify }))
@@ -944,6 +974,26 @@ function seeded(): ScanSnapshot[] {
 }
 
 describe('Histórico', () => {
+  it('prevê quando o volume enche só com varreduras suficientes', async () => {
+    const few = memoryHistoryStorage(seeded())
+    const { wrapper } = await mountApp('/historico', fakeGateway(), { history: few })
+    expect(wrapper.get('[data-test="kpi-forecast"]').text()).toContain('Sem previsão')
+    expect(wrapper.get('[data-test="kpi-forecast"]').text()).toContain('4+ varreduras em 14+ dias')
+
+    const base = { volumeRoot: 'C:\\', profilePath: null, depth: 2 as const }
+    const growing = [0, 14, 28, 42].map((d) =>
+      toSnapshot(
+        { ...survey, volume: { ...survey.volume, usedBytes: survey.volume.usedBytes + d * GIB, freeBytes: survey.volume.freeBytes - d * GIB } },
+        { ...base, id: `g${d}`, at: new Date(Date.UTC(2026, 9, 1) + d * 86_400_000) },
+      ),
+    )
+    const ctx = await mountApp('/historico', fakeGateway(), { history: memoryHistoryStorage(growing) })
+    const kpi = ctx.wrapper.get('[data-test="kpi-forecast"]')
+    expect(kpi.text()).toContain('C:\\ fica cheio em')
+    expect(kpi.text()).toMatch(/~\d+ dias/)
+    expect(kpi.text()).toContain('+7,0 GB/semana')
+  })
+
   it('fica nas seções da barra lateral, sem as abas do fluxo', async () => {
     const { wrapper, router } = await mountApp('/historico')
     await flushPromises()
@@ -1183,6 +1233,7 @@ describe('Configurações', () => {
       disabledProfiles: [],
       findOrphans: false,
       trashMinAgeDays: 30,
+      selectionPresets: [],
       backgroundEnabled: false,
       lowSpaceGb: 15,
       schedule: 'off',
