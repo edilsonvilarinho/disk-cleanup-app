@@ -31,5 +31,8 @@ tauri-plugin-notification = "=2.8.1"
 semver = "1"
 reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 
+[dev-dependencies]
+tempfile.workspace = true
+
 [lints]
 workspace = true

@@ -9,6 +9,8 @@ function setup(overrides: Partial<ReportExporter> = {}) {
     print: vi.fn(async () => {}),
     renderPng: vi.fn(async () => new Uint8Array([137])),
     savePng: vi.fn(async () => 'C:\r.png'),
+    saveText: vi.fn(async () => null),
+    openJson: vi.fn(async () => null),
     ...overrides,
   }
   const pinia = createPinia()

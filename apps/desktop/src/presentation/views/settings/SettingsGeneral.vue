@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { ThemeMode } from '../../../application/settings'
+import { useBackupStore } from '../../../application/stores/backup'
 import { useSettingsStore } from '../../../application/stores/settings'
 import type { LanguagePreference } from '../../../i18n/i18n'
 import AppIcon, { type IconName } from '../../components/AppIcon.vue'
 import { useI18n } from '../../i18n'
 
 const settings = useSettingsStore()
-const { t, systemLocale } = useI18n()
+const backup = useBackupStore()
+const { t, err, date, systemLocale } = useI18n()
+const SIGN = { add: '+', change: '~' } as const
 
 const systemName = computed(() => (systemLocale.value === 'pt' ? t('settings.langPt') : t('settings.langEn')))
 const THEMES: { mode: ThemeMode; icon: IconName; key: string }[] = [
@@ -67,6 +70,48 @@ function onDepth(event: Event) {
             <option :value="2">{{ t('survey.depth2') }}</option>
             <option :value="1">{{ t('survey.depth1') }}</option>
           </select>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" data-test="backup">
+      <h2>{{ t('settings.backup.title') }}</h2>
+      <div class="set-rows">
+        <div class="set-row">
+          <span class="gi-name"><span>{{ t('settings.backup.what') }}</span><span class="small muted">{{ t('settings.backup.whatHint') }}</span></span>
+          <div class="field">
+            <button type="button" class="btn" data-test="backup-export" @click="backup.exportFile()">{{ t('settings.backup.export') }}</button>
+            <button type="button" class="btn" data-test="backup-import" :disabled="backup.status === 'busy'" @click="backup.importFile()">{{ t('settings.backup.import') }}</button>
+          </div>
+        </div>
+      </div>
+      <p v-if="backup.savedPath" class="small ok" role="status" data-test="backup-saved">{{ t('settings.backup.saved', { path: backup.savedPath }) }}</p>
+      <p v-if="backup.error" class="small err" role="alert" data-test="backup-error">{{ err(backup.error) }}</p>
+      <p v-if="backup.status === 'applied'" class="small ok" role="status" data-test="backup-applied">{{ t('settings.backup.applied') }}</p>
+      <!-- Importar nunca aplica direto: o que muda, o que foi recusado e a confirmação colada no botão. -->
+      <div v-if="backup.status === 'preview'" class="stack-sm" data-test="backup-preview">
+        <div class="divider" />
+        <span class="small muted">{{ t('settings.backup.from', { version: backup.appVersion || '?', date: backup.exportedAt ? date(backup.exportedAt, false) : '?' }) }}</span>
+        <p v-if="!backup.changes.length && !backup.refused.length" class="small muted" data-test="backup-nothing">{{ t('settings.backup.nothing') }}</p>
+        <ul class="checklist small">
+          <li v-for="c in backup.changes" :key="c.area + c.value" data-test="backup-change">
+            <span class="mono">{{ SIGN[c.kind] }}</span>
+            <span>{{ t(`settings.backup.area.${c.area}`) }} · <span class="mono">{{ c.area === 'pref' ? t(`settings.backup.pref.${c.value}`) : c.value }}</span></span>
+          </li>
+          <li v-for="r in backup.refused" :key="r.path" class="muted" data-test="backup-refused">
+            <span class="mono">×</span>
+            <span>{{ t('settings.backup.area.rule') }} · <span class="mono">{{ r.path }}</span> · {{ t(`settings.backup.refused.${r.code}`) }}</span>
+          </li>
+        </ul>
+        <label class="ack" :class="{ on: backup.acknowledged }">
+          <input v-model="backup.acknowledged" type="checkbox" data-test="backup-ack" />
+          <span>{{ t('settings.backup.ack') }}</span>
+        </label>
+        <div class="field">
+          <button type="button" class="btn" data-test="backup-cancel" @click="backup.cancel()">{{ t('settings.backup.cancel') }}</button>
+          <button type="button" class="btn btn-primary" data-test="backup-apply" :disabled="!backup.acknowledged || !backup.changes.length" @click="backup.apply()">
+            {{ t('settings.backup.apply', { n: backup.changes.length }) }}
+          </button>
         </div>
       </div>
     </section>

@@ -17,7 +17,9 @@ pub use dto::{
 };
 pub use error::ErrorDto;
 pub use export::{
-    suggested_png_name, validate_png, with_png_extension, MAX_PNG_BYTES, PNG_SIGNATURE,
+    read_import_json, suggested_png_name, suggested_text_name, validate_png, validate_text,
+    with_png_extension, with_text_extension, TextFormat, MAX_IMPORT_BYTES, MAX_PNG_BYTES,
+    MAX_TEXT_BYTES, PNG_SIGNATURE,
 };
 pub use service::{
     approve_plan, build_plan, check_rule, classify, classify_custom, classify_projects,

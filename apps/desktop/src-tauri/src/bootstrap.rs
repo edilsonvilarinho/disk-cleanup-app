@@ -368,6 +368,59 @@ async fn save_png(app: AppHandle, request: Request<'_>) -> Result<Option<String>
     .map_err(join_error)?
 }
 
+/// Grava JSON/CSV onde o usuário escolher no "Salvar como". `Ok(None)` = cancelou.
+/// A WebView manda o formato, o nome sugerido e o texto; o caminho vem do diálogo.
+#[tauri::command]
+async fn save_text(
+    app: AppHandle,
+    format: String,
+    file_name: String,
+    content: String,
+) -> Result<Option<String>, ErrorDto> {
+    let format: export::TextFormat = format.parse()?;
+    export::validate_text(format, &content)?;
+    let name = export::suggested_text_name(Some(&file_name), format);
+    let write_error = |e: &dyn std::fmt::Display| ErrorDto::new("export_write").with("detail", e);
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(chosen) = app
+            .dialog()
+            .file()
+            .set_file_name(&name)
+            .add_filter(format.extension().to_uppercase(), &[format.extension()])
+            .blocking_save_file()
+        else {
+            return Ok(None);
+        };
+        let path =
+            export::with_text_extension(&chosen.into_path().map_err(|e| write_error(&e))?, format);
+        std::fs::write(&path, content.as_bytes()).map_err(|e| write_error(&e))?;
+        Ok(Some(path.display().to_string()))
+    })
+    .await
+    .map_err(join_error)?
+}
+
+/// Abre um JSON escolhido no diálogo "Abrir" e devolve o texto. `Ok(None)` = cancelou.
+#[tauri::command]
+async fn open_json(app: AppHandle) -> Result<Option<String>, ErrorDto> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(chosen) = app
+            .dialog()
+            .file()
+            .add_filter("JSON", &["json"])
+            .blocking_pick_file()
+        else {
+            return Ok(None);
+        };
+        let path = chosen
+            .into_path()
+            .map_err(|e| ErrorDto::new("import_read").with("detail", e))?;
+        export::read_import_json(&path).map(Some)
+    })
+    .await
+    .map_err(join_error)?
+}
+
 fn update_error(e: impl ToString) -> ErrorDto {
     ErrorDto::new("update").with("detail", e.to_string())
 }
@@ -509,6 +562,8 @@ pub fn run(context: tauri::Context<tauri::Wry>) {
             report,
             print_page,
             save_png,
+            save_text,
+            open_json,
             app_version,
             check_update,
             download_update,

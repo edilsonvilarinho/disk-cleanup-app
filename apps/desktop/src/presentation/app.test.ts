@@ -41,6 +41,8 @@ function fakeExporter(overrides: Partial<ReportExporter> = {}): ReportExporter {
     print: vi.fn(async () => {}),
     renderPng: vi.fn(async () => new Uint8Array([137, 80, 78, 71])),
     savePng: vi.fn(async () => 'C:\\Users\\u\\r.png'),
+    saveText: vi.fn(async (_f: 'json' | 'csv', _c: string, name: string) => `C:\\Users\\u\\${name}`),
+    openJson: vi.fn(async () => null),
     ...overrides,
   }
 }
@@ -972,6 +974,92 @@ function seeded(): ScanSnapshot[] {
   b.profile = [...b.profile.filter((p) => p.name !== 'AppData'), { key: 'Downloads', name: 'Downloads', bytes: 2 * GIB }]
   return [a, b]
 }
+
+describe('Backup das configurações', () => {
+  const file = (settings: Record<string, unknown>) =>
+    JSON.stringify({ app: 'disk-cleanup', kind: 'settings', version: 1, appVersion: '0.1.0-beta.6', exportedAt: '2026-11-02T10:00:00Z', settings })
+
+  it('exporta para o arquivo escolhido sem a versão vista deste computador', async () => {
+    const exporter = fakeExporter()
+    const { wrapper } = await mountApp('/configuracoes/geral', fakeGateway(), { exporter, saved: { seenVersion: '0.1.0-beta.8' } })
+    await wrapper.get('[data-test="backup-export"]').trigger('click')
+    await flushPromises()
+    const [format, content, name] = (exporter.saveText as ReturnType<typeof vi.fn>).mock.calls[0]!
+    expect(format).toBe('json')
+    expect(name).toMatch(/^disk-cleanup-config-\d{4}-\d{2}-\d{2}\.json$/)
+    expect(JSON.parse(content as string).settings.seenVersion).toBeUndefined()
+    expect(wrapper.get('[data-test="backup-saved"]').text()).toContain('disk-cleanup-config-')
+  })
+
+  it('importa mostrando o que muda, recusa regra em pasta protegida e só aplica com confirmação', async () => {
+    const exporter = fakeExporter({
+      openJson: vi.fn(async () =>
+        file({
+          language: 'en',
+          projectRoots: ['E:\\trabalho'],
+          userRules: [
+            { label: 'Render', path: 'D:\\render\\cache', tier: 'C' },
+            { label: 'Win', path: 'C:\\Windows\\Installer', tier: 'C' },
+          ],
+        }),
+      ),
+    })
+    const checkRule = vi.fn(async (_e: string[], path: string) =>
+      path.includes('Installer') ? { code: 'protected' as const, detail: path, reason: null } : { code: 'ok' as const, detail: path, reason: null },
+    )
+    const { wrapper, saved } = await mountApp('/configuracoes/geral', fakeGateway({ checkRule }), { exporter })
+    await wrapper.get('[data-test="backup-import"]').trigger('click')
+    await flushPromises()
+    const preview = wrapper.get('[data-test="backup-preview"]')
+    expect(preview.text()).toContain('versão 0.1.0-beta.6')
+    expect(wrapper.findAll('[data-test="backup-change"]').map((c) => c.text())).toEqual([
+      '+Pasta de projetos · E:\\trabalho',
+      '+Regra própria · D:\\render\\cache',
+      '~Preferência · idioma',
+    ])
+    expect(wrapper.get('[data-test="backup-refused"]').text()).toContain('pasta protegida')
+    expect(wrapper.get('[data-test="backup-apply"]').attributes('disabled')).toBeDefined()
+
+    await wrapper.get('[data-test="backup-ack"]').setValue(true)
+    await wrapper.get('[data-test="backup-apply"]').trigger('click')
+    await flushPromises()
+    const last = saved.at(-1)!
+    expect(last.language).toBe('en')
+    expect(last.userRules.map((r) => r.path)).toEqual(['D:\\render\\cache'])
+    expect(last.projectRoots).toEqual(['E:\\trabalho'])
+    expect(wrapper.find('[data-test="backup-applied"]').exists()).toBe(true)
+  })
+
+  it('falha ao gravar ou ao ler aparece no cartão', async () => {
+    const exporter = fakeExporter({
+      saveText: vi.fn(async () => Promise.reject({ code: 'export_write', params: { detail: 'negado' } })),
+      openJson: vi.fn(async () => Promise.reject({ code: 'import_too_large', params: {} })),
+    })
+    const { wrapper } = await mountApp('/configuracoes/geral', fakeGateway(), { exporter })
+    await wrapper.get('[data-test="backup-export"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-test="backup-error"]').text()).toContain('negado')
+    await wrapper.get('[data-test="backup-import"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-test="backup-error"]').text()).toContain('grande demais')
+  })
+
+  it('arquivo que não é backup aparece como erro; cancelar descarta a prévia', async () => {
+    const openJson = vi.fn().mockResolvedValueOnce('{"app":"outro"}').mockResolvedValueOnce(file({})).mockResolvedValueOnce(null)
+    const { wrapper } = await mountApp('/configuracoes/geral', fakeGateway(), { exporter: fakeExporter({ openJson }) })
+    await wrapper.get('[data-test="backup-import"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-test="backup-error"]').text()).toContain('não é um backup do Disk Cleanup')
+    await wrapper.get('[data-test="backup-import"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-test="backup-nothing"]').text()).toContain('não muda nada')
+    await wrapper.get('[data-test="backup-cancel"]').trigger('click')
+    expect(wrapper.find('[data-test="backup-preview"]').exists()).toBe(false)
+    await wrapper.get('[data-test="backup-import"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-test="backup-preview"]').exists()).toBe(false)
+  })
+})
 
 describe('Histórico', () => {
   it('prevê quando o volume enche só com varreduras suficientes', async () => {
