@@ -21,6 +21,7 @@ import type {
   ReportDto,
   RestoreDto,
   SimulationDto,
+  SpaceItemDto,
   ScanProgressDto,
   StepDto,
   SurveyDto,
@@ -450,6 +451,17 @@ export class DemoGateway implements DiskCleanupGateway {
       const outcome = c.kind === 'command' ? 'run' : c.kind === 'trash' ? 'empty_trash' : disposal === 'trash' ? 'trash' : 'remove'
       return { id: c.id, tier: c.tier, outcome, estimatedBytes: c.sizeBytes, nowBytes: outcome === 'run' ? null : c.sizeBytes, cause: null }
     })
+  }
+
+  async systemSpace(): Promise<SpaceItemDto[]> {
+    await this.wait()
+    return [
+      { kind: 'wsl_disk', path: '%LOCALAPPDATA%\\wsl\\{a3f1}\\ext4.vhdx', sizeBytes: gb(118) },
+      { kind: 'docker_disk', path: '%LOCALAPPDATA%\\Docker\\wsl\\disk\\docker_data.vhdx', sizeBytes: gb(64) },
+      { kind: 'hibernation', path: 'C:\\hiberfil.sys', sizeBytes: gb(6.4) },
+      { kind: 'pagefile', path: 'C:\\pagefile.sys', sizeBytes: gb(6) },
+      { kind: 'restore_points', path: '', sizeBytes: null },
+    ]
   }
 
   /** Demo: o que foi para a Lixeira volta; o resto não foi para lá. */

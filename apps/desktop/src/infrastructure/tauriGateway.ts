@@ -12,6 +12,7 @@ import type {
   ReportDto,
   RestoreDto,
   SimulationDto,
+  SpaceItemDto,
   ScanProgressDto,
   StepDto,
   SurveyDto,
@@ -87,6 +88,10 @@ export class TauriGateway implements DiskCleanupGateway {
 
   report(): Promise<ReportDto> {
     return this.call<ReportDto>('report')
+  }
+
+  systemSpace(): Promise<SpaceItemDto[]> {
+    return this.call<SpaceItemDto[]>('system_space')
   }
 
   restoreFromTrash(ids: string[]): Promise<RestoreDto[]> {

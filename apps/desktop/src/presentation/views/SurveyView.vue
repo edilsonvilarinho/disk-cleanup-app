@@ -9,6 +9,8 @@ import { clock, currentRate, pushSample, rates, sparkPath, type ProgressSample }
 import { useExportStore } from '../../application/stores/export'
 import { barWidth } from '../../domain/format'
 import { exportRows, searchFiles, toCsv, toJson, type ExportContent } from '../../domain/surveyData'
+import { spaceCommand, spaceTotal } from '../../domain/systemSpace'
+import type { SpaceItemDto } from '../../domain/models'
 import AppIcon from '../components/AppIcon.vue'
 import BarList from '../components/BarList.vue'
 import KpiCard from '../components/KpiCard.vue'
@@ -102,6 +104,23 @@ async function saveExport() {
       ? toCsv(rows, [t('survey.export.header.path'), t('survey.export.header.bytes'), t('survey.export.header.modified')])
       : toJson(rows, { volume: root, scannedAt: new Date().toISOString() })
   await exporter.saveText(exportFormat.value, content, name)
+}
+
+/** Espaço que o app não limpa: consulta o sistema na primeira abertura. */
+const spaceOpen = ref(false)
+const spaceRow = ref<Record<number, boolean>>({})
+const spaceCopied = ref('')
+function toggleSpace() {
+  spaceOpen.value = !spaceOpen.value
+  if (spaceOpen.value && !survey.systemSpace) void survey.loadSystemSpace()
+}
+async function copySpace(item: SpaceItemDto) {
+  try {
+    await navigator.clipboard.writeText(spaceCommand(item) ?? '')
+    spaceCopied.value = t('common.copied')
+  } catch (e) {
+    spaceCopied.value = t('common.copyFailed', { detail: e instanceof Error ? e.message : String(e) })
+  }
 }
 
 function start() {
@@ -293,6 +312,44 @@ function start() {
         </table>
       </div>
       <p class="small muted">{{ t('survey.cloudNote') }}</p>
+    </section>
+
+    <!-- Só informa: o app nunca executa estes ajustes. Recolhido; consulta o sistema ao abrir. -->
+    <section class="grp" :data-open="spaceOpen" style="background: var(--surface)" data-test="system-space">
+      <button type="button" class="grp-head" :aria-expanded="spaceOpen" style="padding: 14px 18px" data-test="space-toggle" @click="toggleSpace">
+        <AppIcon name="monitor" :size="16" />
+        <span class="gi-name" style="flex: 1"><strong>{{ t('space.title') }}</strong><span class="small muted">{{ t('space.hint') }}</span></span>
+        <span v-if="survey.systemSpace" class="num">{{ gb(spaceTotal(survey.systemSpace)) }}</span>
+        <svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+      </button>
+      <div class="grp-body" :inert="!spaceOpen">
+        <div>
+          <div class="grps" style="padding: 0 12px 12px">
+            <p v-if="survey.spaceError" class="small err" role="alert">{{ err(survey.spaceError) }}</p>
+            <p v-else-if="survey.systemSpace && !survey.systemSpace.length" class="small muted" data-test="space-empty">{{ t('space.empty') }}</p>
+            <div v-for="(s, i) in survey.systemSpace ?? []" :key="s.kind + s.path" class="grp" :data-open="!!spaceRow[i]" data-test="space-row">
+              <button type="button" class="grp-head" :aria-expanded="!!spaceRow[i]" @click="spaceRow = { ...spaceRow, [i]: !spaceRow[i] }">
+                <span class="gi-name" style="flex: 1"><span>{{ t(`space.kind.${s.kind}`) }}</span><span class="gi-path">{{ s.path || t('space.noPath') }}</span></span>
+                <span class="num">{{ s.sizeBytes === null ? t('space.unknownSize') : gb(s.sizeBytes) }}</span>
+                <svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+              </button>
+              <div class="grp-body" :inert="!spaceRow[i]">
+                <div>
+                  <div class="stack-sm" style="padding: 0 12px 12px">
+                    <span class="small muted">{{ t(`space.how.${s.kind}`) }}</span>
+                    <div v-if="spaceCommand(s)" class="field" style="align-items: flex-start">
+                      <pre class="code" style="flex: 1; min-width: 0; padding: 8px 10px" data-test="space-command">{{ spaceCommand(s) }}</pre>
+                      <button type="button" class="btn" data-test="space-copy" @click="copySpace(s)">{{ t('space.copy') }}</button>
+                    </div>
+                    <span class="small warn-line"><AppIcon name="warn" :size="13" />{{ t(`space.warn.${s.kind}`) }}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <span v-if="spaceCopied" class="small ok" role="status">{{ spaceCopied }}</span>
+          </div>
+        </div>
+      </div>
     </section>
 
     <p class="small muted">{{ t('survey.footer') }}</p>

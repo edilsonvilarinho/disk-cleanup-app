@@ -19,9 +19,9 @@ use disk_cleanup_domain::{
 
 use crate::dto::{
     ApprovalDto, ClassificationDto, DuplicatesDto, ExecutionEventDto, ItemResultDto, PlanDto,
-    ProfileDto, ReportDto, RestoreDto, RuleCheckDto, SimulationDto, StepDto, SurveyDto,
-    SurveyRequestDto, SystemInfoDto, TextDto, TierRunDto, UserCustomizationDto, UserRuleDto,
-    VolumeDto,
+    ProfileDto, ReportDto, RestoreDto, RuleCheckDto, SimulationDto, SpaceItemDto, StepDto,
+    SurveyDto, SurveyRequestDto, SystemInfoDto, TextDto, TierRunDto, UserCustomizationDto,
+    UserRuleDto, VolumeDto,
 };
 use crate::error::ErrorDto;
 
@@ -657,6 +657,11 @@ pub fn restore_from_trash(
             }
         })
         .collect())
+}
+
+/// Espaço que o app não limpa (arquivos do sistema e discos virtuais). Só lê tamanhos.
+pub fn system_space(space: &dyn disk_cleanup_application::SystemSpace) -> Vec<SpaceItemDto> {
+    space.items().iter().map(SpaceItemDto::from).collect()
 }
 
 /// Pastas que nunca podem ser o alvo de uma remoção.

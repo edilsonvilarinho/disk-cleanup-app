@@ -203,6 +203,57 @@ describe('Survey', () => {
     expect(gateway.runSurvey).toHaveBeenCalledTimes(1)
   })
 
+  it('espaço que o app não limpa: consulta ao abrir, explica e copia o comando sem executar nada', async () => {
+    const writeText = vi.fn(async () => {})
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    const { wrapper, gateway } = await mountApp('/')
+    await wrapper.get('[data-test="start-survey"]').trigger('click')
+    await flushPromises()
+    expect(gateway.systemSpace).not.toHaveBeenCalled()
+    await wrapper.get('[data-test="space-toggle"]').trigger('click')
+    await flushPromises()
+    expect(gateway.systemSpace).toHaveBeenCalledTimes(1)
+    const rows = wrapper.findAll('[data-test="space-row"]')
+    expect(rows.map((r) => r.text())).toEqual([
+      expect.stringContaining('Disco virtual do Docker Desktop'),
+      expect.stringContaining('Arquivo de paginação'),
+      expect.stringContaining('tamanho exige administrador'),
+    ])
+    expect(wrapper.get('[data-test="system-space"]').text()).toContain('70,0 GB')
+    await rows[0]!.get('.grp-head').trigger('click')
+    expect(rows[0]!.get('[data-test="space-command"]').text()).toContain('compact vdisk')
+    await rows[0]!.get('[data-test="space-copy"]').trigger('click')
+    await flushPromises()
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('docker_data.vhdx'))
+    // Paginação não tem comando: só onde ajustar.
+    expect(rows[1]!.find('[data-test="space-command"]').exists()).toBe(false)
+    writeText.mockRejectedValueOnce(new Error('negado'))
+    await rows[0]!.get('[data-test="space-copy"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-test="system-space"]').text()).toContain('negado')
+    // Fechar e abrir de novo não consulta outra vez.
+    await wrapper.get('[data-test="space-toggle"]').trigger('click')
+    await wrapper.get('[data-test="space-toggle"]').trigger('click')
+    expect(gateway.systemSpace).toHaveBeenCalledTimes(1)
+    vi.unstubAllGlobals()
+  })
+
+  it('espaço que o app não limpa: lista vazia ou erro aparecem no cartão', async () => {
+    const empty = await mountApp('/', fakeGateway({ systemSpace: vi.fn(async () => []) }))
+    await empty.wrapper.get('[data-test="start-survey"]').trigger('click')
+    await flushPromises()
+    await empty.wrapper.get('[data-test="space-toggle"]').trigger('click')
+    await flushPromises()
+    expect(empty.wrapper.find('[data-test="space-empty"]').exists()).toBe(true)
+
+    const failing = await mountApp('/', fakeGateway({ systemSpace: vi.fn(async () => Promise.reject(new Error('sem acesso'))) }))
+    await failing.wrapper.get('[data-test="start-survey"]').trigger('click')
+    await flushPromises()
+    await failing.wrapper.get('[data-test="space-toggle"]').trigger('click')
+    await flushPromises()
+    expect(failing.wrapper.get('[data-test="system-space"]').text()).toContain('sem acesso')
+  })
+
   it('busca mostra 10 por vez', async () => {
     const many = Array.from({ length: 23 }, (_, i) => ({ path: `C:\\f\\a${i}.bin`, bytes: (100 - i) * GIB, modified: null }))
     const { wrapper } = await mountApp('/', fakeGateway({ runSurvey: vi.fn(async () => ({ ...survey, topFiles: many })) }))

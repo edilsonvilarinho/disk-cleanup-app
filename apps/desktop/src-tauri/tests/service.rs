@@ -123,6 +123,37 @@ fn system_info_derives_volume_root_and_profile_per_os() {
 }
 
 #[test]
+fn espaco_que_o_app_nao_limpa_vira_dto_com_codigo_e_tamanho_opcional() {
+    use disk_cleanup_application::{SpaceItem, SpaceKind, SystemSpace};
+    struct Fixed;
+    impl SystemSpace for Fixed {
+        fn items(&self) -> Vec<SpaceItem> {
+            vec![
+                SpaceItem {
+                    kind: SpaceKind::DockerDisk,
+                    path: "d.vhdx".into(),
+                    size: Some(ByteSize::from_bytes(70)),
+                },
+                SpaceItem {
+                    kind: SpaceKind::RestorePoints,
+                    path: String::new(),
+                    size: None,
+                },
+            ]
+        }
+    }
+    let dto = disk_cleanup_desktop_lib::system_space(&Fixed);
+    assert_eq!(
+        dto.iter()
+            .map(|i| (i.kind, i.size_bytes))
+            .collect::<Vec<_>>(),
+        [("docker_disk", Some(70)), ("restore_points", None)]
+    );
+    let json = serde_json::to_value(&dto).unwrap();
+    assert!(json[1]["sizeBytes"].is_null());
+}
+
+#[test]
 fn survey_maps_report_to_camel_case_dto_and_reports_progress() {
     let seen = RefCell::new(Vec::new());
     let progress = CallbackProgress::new(|files, bytes| seen.borrow_mut().push((files, bytes)));

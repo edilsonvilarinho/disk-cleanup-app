@@ -101,6 +101,27 @@ impl From<&disk_cleanup_application::SimulatedStep> for SimulationDto {
     }
 }
 
+/// Espaço que o app não limpa (só informa): `kind` é código estável
+/// (`hibernation`, `pagefile`, `swapfile`, `wsl_disk`, `docker_disk`, `restore_points`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpaceItemDto {
+    pub kind: &'static str,
+    pub path: String,
+    /// `null` quando medir exige administrador.
+    pub size_bytes: Option<u64>,
+}
+
+impl From<&disk_cleanup_application::SpaceItem> for SpaceItemDto {
+    fn from(i: &disk_cleanup_application::SpaceItem) -> Self {
+        Self {
+            kind: i.kind.code(),
+            path: i.path.clone(),
+            size_bytes: i.size.map(|s| s.bytes()),
+        }
+    }
+}
+
 /// Resultado de devolver um item da Lixeira ao lugar:
 /// `restored` | `not_in_trash` | `occupied` | `failed` (`detail` do sistema) | `unknown`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

@@ -131,6 +131,14 @@ export interface CandidateDto {
 
 export type CandidateOrigin = 'rule' | 'project' | 'file' | 'duplicate' | 'orphan' | 'trash'
 
+/** Espaço que o app não limpa: só informa. */
+export interface SpaceItemDto {
+  kind: 'hibernation' | 'pagefile' | 'swapfile' | 'wsl_disk' | 'docker_disk' | 'restore_points'
+  path: string
+  /** `null` quando medir exige administrador. */
+  sizeBytes: number | null
+}
+
 /** O que a execução faria com um item agora, sem fazer. */
 export interface SimulationDto {
   id: string

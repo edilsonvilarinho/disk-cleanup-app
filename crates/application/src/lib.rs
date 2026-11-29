@@ -27,8 +27,8 @@ pub use plan::export_plan;
 pub use ports::{
     ActionRunner, CatalogRepository, CommandOutcome, Environment, ExecutionProgress, FileRecord,
     FileWalker, FolderInfo, FoundArtifact, OrphanFinder, PathInspector, PlanCodec, PortError,
-    ProcessProbe, ProjectFinder, RemovalOutcome, ScanProgress, TrashBin, TrashEntry, VolumeInfo,
-    WalkStats,
+    ProcessProbe, ProjectFinder, RemovalOutcome, ScanProgress, SpaceItem, SpaceKind, SystemSpace,
+    TrashBin, TrashEntry, VolumeInfo, WalkStats,
 };
 pub use simulate::{SimOutcome, SimulatedStep, Simulation};
 pub use survey::{SurveyReport, SurveyRequest, SurveyService};

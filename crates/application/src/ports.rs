@@ -156,6 +156,50 @@ pub trait TrashBin {
     fn restore(&self, id: &str) -> Result<(), PortError>;
 }
 
+/// Espaço que o app não limpa: arquivos do sistema e discos virtuais. Só
+/// informa; ajustar é decisão do usuário, fora do app.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum SpaceKind {
+    /// `hiberfil.sys` / `sleepimage`.
+    Hibernation,
+    /// `pagefile.sys`.
+    PageFile,
+    /// `swapfile.sys` / `/swapfile`.
+    SwapFile,
+    /// `ext4.vhdx` de uma distro do WSL.
+    WslDisk,
+    /// Disco virtual do Docker Desktop.
+    DockerDisk,
+    /// Pontos de restauração do Windows (medir exige administrador).
+    RestorePoints,
+}
+
+impl SpaceKind {
+    pub const fn code(self) -> &'static str {
+        match self {
+            SpaceKind::Hibernation => "hibernation",
+            SpaceKind::PageFile => "pagefile",
+            SpaceKind::SwapFile => "swapfile",
+            SpaceKind::WslDisk => "wsl_disk",
+            SpaceKind::DockerDisk => "docker_disk",
+            SpaceKind::RestorePoints => "restore_points",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SpaceItem {
+    pub kind: SpaceKind,
+    pub path: String,
+    /// `None` quando medir exige o que o app não tem (administrador).
+    pub size: Option<ByteSize>,
+}
+
+pub trait SystemSpace {
+    /// Do maior para o menor; itens sem tamanho por último.
+    fn items(&self) -> Vec<SpaceItem>;
+}
+
 /// Nomes dos executáveis em execução agora (ex.: `chrome.exe`). Lista vazia
 /// quando a plataforma não informa: aí nada é tratado como em uso.
 pub trait ProcessProbe {

@@ -16,15 +16,15 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 
 use disk_cleanup_application::Environment;
 use disk_cleanup_infrastructure::{
-    catalog_for, exclusions_for, FsActionRunner, FsProjectFinder, JwalkFileWalker,
-    RegistryOrphanFinder, SkillPlanJsonCodec, SnapshotEnvironment, StdContentHasher,
+    catalog_for, exclusions_for, FsActionRunner, FsProjectFinder, FsSystemSpace, JwalkFileWalker,
+    RegistryOrphanFinder, SkillPlanJsonCodec, SnapshotEnvironment, SpaceRoots, StdContentHasher,
     SysinfoProcessProbe, SysinfoVolumeInfo, SystemTrashBin, TomlCatalogRepository,
     WalkerPathInspector,
 };
 
 use crate::dto::{
     ApprovalDto, ClassificationDto, DuplicatesDto, PlanDto, ReportDto, RestoreDto, RuleCheckDto,
-    SimulationDto, StepDto, SurveyDto, SurveyRequestDto, SystemInfoDto, TierRunDto,
+    SimulationDto, SpaceItemDto, StepDto, SurveyDto, SurveyRequestDto, SystemInfoDto, TierRunDto,
     UserCustomizationDto, VolumeDto,
 };
 use crate::error::ErrorDto;
@@ -321,6 +321,12 @@ async fn restore_from_trash(app: AppHandle, ids: Vec<String>) -> Result<Vec<Rest
 }
 
 #[tauri::command]
+fn system_space() -> Vec<SpaceItemDto> {
+    let env = SnapshotEnvironment::from_process();
+    service::system_space(&FsSystemSpace::new(SpaceRoots::for_os(OS, &env)))
+}
+
+#[tauri::command]
 fn report(session: State<'_, Session>) -> Result<ReportDto, ErrorDto> {
     service::report(&session, &SysinfoVolumeInfo)
 }
@@ -559,6 +565,7 @@ pub fn run(context: tauri::Context<tauri::Wry>) {
             execute_tier,
             restore_from_trash,
             simulate_plan,
+            system_space,
             report,
             print_page,
             save_png,
