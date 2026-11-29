@@ -22,6 +22,7 @@ import type {
   RestoreDto,
   SimulationDto,
   SpaceItemDto,
+  TidyDto,
   RestorePointDto,
   MountedVolumeDto,
   ScanProgressDto,
@@ -211,6 +212,8 @@ export class DemoGateway implements DiskCleanupGateway {
   private disposals: Partial<Record<Tier, Disposal>> = {}
   /** Regras próprias, projetos dos perfis ligados e duplicados, da última classificação. */
   private custom: CandidateDto[] = []
+  /** Busca de arrumação feita: a classificação passa a incluir os itens. */
+  private tidy = false
   private dups: typeof DEMO_DUPLICATES = []
   private runs: TierRunDto[] = []
   private free = INITIAL_FREE
@@ -327,7 +330,21 @@ export class DemoGateway implements DiskCleanupGateway {
               note: text('itens antigos na Lixeira · apagados de vez', 'old items in the Recycle Bin · deleted for good'),
             }),
           ]
-    this.custom = [...own, ...projects, ...dups, ...orphans, ...trash]
+    const tidy = this.tidy
+      ? [
+          candidate('tidy:%USERPROFILE%\\Downloads\\extraido', text('extraido'), 'D', 0, '%USERPROFILE%\\Downloads\\extraido', {
+            origin: 'tidy',
+            risk: 'low',
+            note: text('pasta vazia', 'empty folder'),
+          }),
+          candidate('tidy:%USERPROFILE%\\Desktop\\Jogo antigo.lnk', text('Jogo antigo.lnk'), 'D', 0.000002, '%USERPROFILE%\\Desktop\\Jogo antigo.lnk', {
+            origin: 'tidy',
+            risk: 'low',
+            note: text('atalho quebrado: D:\\Games\\Antigo\\launcher.exe não existe', 'broken shortcut: D:\\Games\\Antigo\\launcher.exe does not exist'),
+          }),
+        ]
+      : []
+    this.custom = [...own, ...projects, ...dups, ...orphans, ...trash, ...tidy]
     const extra = this.extra.map((pattern) => ({ pattern, reason: text('excluída nas Configurações', 'excluded in Settings') }))
     const isExcluded = (c: CandidateDto) => this.extra.some((p) => c.target.toLowerCase().startsWith(p.toLowerCase()))
     const candidates = [...CANDIDATES, ...this.custom, ...FILES].filter((c) => !isExcluded(c))
@@ -453,6 +470,12 @@ export class DemoGateway implements DiskCleanupGateway {
       const outcome = c.kind === 'command' ? 'run' : c.kind === 'trash' ? 'empty_trash' : disposal === 'trash' ? 'trash' : 'remove'
       return { id: c.id, tier: c.tier, outcome, estimatedBytes: c.sizeBytes, nowBytes: outcome === 'run' ? null : c.sizeBytes, cause: null }
     })
+  }
+
+  async findTidy(): Promise<TidyDto> {
+    await this.wait()
+    this.tidy = true
+    return { emptyFolders: 1, brokenShortcuts: 1 }
   }
 
   async listVolumes(): Promise<MountedVolumeDto[]> {

@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { markRaw } from 'vue'
-import type { CandidateDto, ClassificationDto, DuplicatesDto, Tier } from '../../domain/models'
+import type { CandidateDto, ClassificationDto, DuplicatesDto, TidyDto, Tier } from '../../domain/models'
 import { countByTier, defaultSelection, isIdleEnough, isUserData, selectionTotal, toggle, toggleTier, totalsByTier } from '../../domain/selection'
 import { errorInfo, type ErrorInfo } from '../../i18n/i18n'
 import { EMPTY_CLASSIFY_REQUEST, type ClassifyRequest } from '../gateway'
@@ -18,6 +18,8 @@ export const useClassificationStore = defineStore('classification', {
     error: null as ErrorInfo | null,
     duplicates: null as DuplicatesDto | null,
     duplicatesStatus: 'idle' as AsyncStatus,
+    tidy: null as TidyDto | null,
+    tidyStatus: 'idle' as AsyncStatus,
   }),
   getters: {
     candidates: (state): CandidateDto[] => state.report?.candidates ?? [],
@@ -64,6 +66,21 @@ export const useClassificationStore = defineStore('classification', {
       } catch (e) {
         this.error = errorInfo(e)
         this.duplicatesStatus = 'error'
+      }
+    },
+    /** Procura pastas vazias e atalhos quebrados e reclassifica mantendo a seleção. */
+    async findTidy(request: ClassifyRequest = EMPTY_CLASSIFY_REQUEST, minIdleDays = 90) {
+      this.tidyStatus = 'running'
+      this.error = null
+      try {
+        this.tidy = markRaw(await this.gateway.findTidy())
+        const kept = [...this.selected]
+        await this.load(request, minIdleDays)
+        this.selected = this.candidates.filter((c) => kept.includes(c.id)).map((c) => c.id)
+        this.tidyStatus = 'done'
+      } catch (e) {
+        this.error = errorInfo(e)
+        this.tidyStatus = 'error'
       }
     },
     /** Remarca só os projetos pela idade mínima; o resto da seleção fica. */

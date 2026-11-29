@@ -730,6 +730,33 @@ describe('Duplicados na Classificação', () => {
     expect((wrapper.findAll('[data-test="row"]')[0]!.get('input').element as HTMLInputElement).checked).toBe(false)
   })
 
+  it('procura pastas vazias e atalhos sob demanda; vêm desmarcados no tier D', async () => {
+    const tidyItem = candidate('tidy:C:\\Users\\u\\Desktop\\x.lnk', 'D', 0, { origin: 'tidy', note: { pt: 'atalho quebrado: C:\\x.exe não existe', en: 'broken shortcut' } })
+    const classify = vi.fn().mockResolvedValueOnce(classification).mockResolvedValue({ ...classification, candidates: [...classification.candidates, tidyItem] })
+    const { wrapper, gateway } = await mountApp('/classificacao', fakeGateway({ classify }))
+    await wrapper.get('[data-test="tab-D"]').trigger('click')
+    await wrapper.get('[data-test="find-tidy"]').trigger('click')
+    await flushPromises()
+    expect(gateway.findTidy).toHaveBeenCalled()
+    expect(classify).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('[data-test="tidy-summary"]').text()).toContain('1 pastas vazias e 1 atalhos quebrados')
+    const row = wrapper.findAll('[data-test="row"]').find((r) => r.text().includes('x.lnk'))!
+    expect((row.get('input').element as HTMLInputElement).checked).toBe(false)
+  })
+
+  it('busca de arrumação sem resultado ou com erro', async () => {
+    const none = await mountApp('/classificacao', fakeGateway({ findTidy: vi.fn(async () => ({ emptyFolders: 0, brokenShortcuts: 0 })) }))
+    await none.wrapper.get('[data-test="tab-D"]').trigger('click')
+    await none.wrapper.get('[data-test="find-tidy"]').trigger('click')
+    await flushPromises()
+    expect(none.wrapper.get('[data-test="tidy-summary"]').text()).toContain('Nenhuma pasta vazia')
+    const failing = await mountApp('/classificacao', fakeGateway({ findTidy: vi.fn(async () => Promise.reject(new Error('sem acesso'))) }))
+    await failing.wrapper.get('[data-test="tab-D"]').trigger('click')
+    await failing.wrapper.get('[data-test="find-tidy"]').trigger('click')
+    await flushPromises()
+    expect(failing.wrapper.get('[data-test="classify-error"]').text()).toContain('sem acesso')
+  })
+
   it('erro na busca aparece sem perder a classificação', async () => {
     const findDuplicates = vi.fn(async () => Promise.reject(new Error('sem acesso ao perfil')))
     const { wrapper } = await mountApp('/classificacao', fakeGateway({ findDuplicates }))

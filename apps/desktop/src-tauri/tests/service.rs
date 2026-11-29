@@ -361,6 +361,7 @@ fn every_skip_and_block_code_is_mapped() {
         orphans: vec![],
         watched_processes: Default::default(),
         trash: None,
+        tidy: vec![],
         candidates: vec![],
         skipped: vec![
             SkippedRule {
@@ -518,6 +519,61 @@ fn large_files_from_the_survey_become_file_candidates() {
     )
     .unwrap();
     assert!(again.candidates.iter().any(|c| c.origin == "file"));
+}
+
+#[test]
+fn busca_de_arrumacao_guarda_na_sessao_e_a_classificacao_inclui_como_tidy() {
+    use disk_cleanup_application::{TidyFinder, TidyItem, TidyKind};
+    use disk_cleanup_desktop_lib::find_tidy;
+    struct Found(Vec<TidyItem>);
+    impl TidyFinder for Found {
+        fn find(&self, roots: &[String]) -> Vec<TidyItem> {
+            if roots.is_empty() {
+                vec![]
+            } else {
+                self.0.clone()
+            }
+        }
+    }
+    let scratch = Found(vec![TidyItem {
+        kind: TidyKind::EmptyFolder,
+        path: r"C:\Users\u\Downloads\velha".into(),
+        size: ByteSize::ZERO,
+    }]);
+    let links = Found(vec![TidyItem {
+        kind: TidyKind::BrokenShortcut {
+            target: r"C:\x.exe".into(),
+        },
+        path: r"C:\Users\u\Documents\x.lnk".into(),
+        size: ByteSize::from_bytes(900),
+    }]);
+    let session = Session::default();
+    let dto = find_tidy(
+        &session,
+        &scratch,
+        &links,
+        &[r"C:\Users\u\Downloads".into()],
+        &[r"C:\Users\u\Documents".into()],
+    );
+    assert_eq!((dto.empty_folders, dto.broken_shortcuts), (1, 1));
+    let classes = classify(
+        &session,
+        &Catalogue,
+        &env(),
+        &Inspector,
+        ExclusionList::default(),
+        &[],
+    )
+    .unwrap();
+    let tidy: Vec<&str> = classes
+        .candidates
+        .iter()
+        .filter(|c| c.origin == "tidy")
+        .map(|c| c.tier.as_str())
+        .collect();
+    assert_eq!(tidy, ["D", "D"]);
+    let json = serde_json::to_value(&dto).unwrap();
+    assert!(json.get("emptyFolders").is_some() && json.get("brokenShortcuts").is_some());
 }
 
 #[test]

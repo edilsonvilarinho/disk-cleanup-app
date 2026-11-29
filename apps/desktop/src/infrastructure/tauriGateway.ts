@@ -13,6 +13,7 @@ import type {
   RestoreDto,
   SimulationDto,
   SpaceItemDto,
+  TidyDto,
   RestorePointDto,
   MountedVolumeDto,
   ScanProgressDto,
@@ -53,6 +54,10 @@ export class TauriGateway implements DiskCleanupGateway {
       projectRoots,
       customization: { userRules, disabledProfiles, findOrphans, trashMinAgeDays },
     })
+  }
+
+  findTidy(): Promise<TidyDto> {
+    return this.call<TidyDto>('find_tidy')
   }
 
   findDuplicates(): Promise<DuplicatesDto> {

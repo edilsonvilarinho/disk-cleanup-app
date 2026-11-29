@@ -16,7 +16,7 @@ export function isSelectable(candidate: CandidateDto): boolean {
 /** Arquivo grande, cópia duplicada, sobra de app e itens da Lixeira são dados do
  *  usuário: só entram marcados um a um. */
 export function isUserData(c: CandidateDto): boolean {
-  return c.origin === 'file' || c.origin === 'duplicate' || c.origin === 'orphan' || c.origin === 'trash'
+  return c.origin === 'file' || c.origin === 'duplicate' || c.origin === 'orphan' || c.origin === 'trash' || c.origin === 'tidy'
 }
 
 /** Artefato de projeto só conta como parado com idade conhecida ≥ `minIdleDays`. */

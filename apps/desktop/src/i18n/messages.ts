@@ -128,6 +128,11 @@ export const pt = {
     inUse: '{app} aberto: {items} ({size}) fora da seleção. Feche o programa para incluir.',
     recheck: 'Verificar de novo',
     trashAge: 'Idade mínima na Lixeira',
+    findTidy: 'Pastas vazias e atalhos',
+    findingTidy: 'Procurando…',
+    tidyHint: 'Pastas vazias paradas há 90+ dias na Área de Trabalho e em Downloads, e atalhos cujo destino sumiu. Quase não libera espaço.',
+    tidySummary: '{empty} pastas vazias e {links} atalhos quebrados · nada vem marcado, destino Lixeira.',
+    tidyNone: 'Nenhuma pasta vazia parada nem atalho quebrado encontrado.',
     preset: 'Perfil de seleção',
     presets: { quick: 'Rápido', dev: 'Dev', deep: 'Profundo', custom: 'Personalizada' },
     presetHint: {
@@ -814,6 +819,11 @@ export const en: Messages = {
     inUse: '{app} is open: {items} ({size}) left out. Close the program to include them.',
     recheck: 'Check again',
     trashAge: 'Minimum age in the Recycle Bin',
+    findTidy: 'Empty folders and shortcuts',
+    findingTidy: 'Searching…',
+    tidyHint: 'Empty folders idle for 90+ days on the Desktop and in Downloads, and shortcuts whose target is gone. Frees almost no space.',
+    tidySummary: '{empty} empty folders and {links} broken shortcuts · nothing comes selected, destination Recycle Bin.',
+    tidyNone: 'No idle empty folder or broken shortcut found.',
     preset: 'Selection profile',
     presets: { quick: 'Quick', dev: 'Dev', deep: 'Deep', custom: 'Custom' },
     presetHint: {

@@ -13,6 +13,7 @@ import type {
   ScanProgressDto,
   SimulationDto,
   SpaceItemDto,
+  TidyDto,
   RestorePointDto,
   MountedVolumeDto,
   StepDto,
@@ -53,6 +54,8 @@ export interface DiskCleanupGateway {
   systemInfo(): Promise<SystemInfoDto>
   runSurvey(request: SurveyRequest, onProgress: (progress: ScanProgressDto) => void): Promise<SurveyDto>
   classify(request: ClassifyRequest): Promise<ClassificationDto>
+  /** Pastas vazias e atalhos quebrados (só leitura); a próxima classificação os inclui. */
+  findTidy(): Promise<TidyDto>
   /** Busca duplicados no perfil (só leitura); a próxima classificação inclui as cópias. */
   findDuplicates(): Promise<DuplicatesDto>
   /** Valida a pasta de uma regra própria antes de salvar. */

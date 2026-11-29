@@ -129,7 +129,13 @@ export interface CandidateDto {
   idleDays: number | null
 }
 
-export type CandidateOrigin = 'rule' | 'project' | 'file' | 'duplicate' | 'orphan' | 'trash'
+export type CandidateOrigin = 'rule' | 'project' | 'file' | 'duplicate' | 'orphan' | 'trash' | 'tidy'
+
+/** Resultado da busca de pastas vazias e atalhos quebrados. */
+export interface TidyDto {
+  emptyFolders: number
+  brokenShortcuts: number
+}
 
 /** Volume montado, para escolher o que varrer. */
 export interface MountedVolumeDto {

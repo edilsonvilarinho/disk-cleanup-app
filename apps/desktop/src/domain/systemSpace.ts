@@ -3,7 +3,7 @@
 
 import type { SpaceItemDto } from './models'
 
-/** Comando para copiar, quando existe um; \`null\` = ajuste só pelas telas do sistema. */
+/** Comando para copiar, quando existe um; `null` = ajuste só pelas telas do sistema. */
 export function spaceCommand(item: SpaceItemDto): string | null {
   switch (item.kind) {
     case 'hibernation':

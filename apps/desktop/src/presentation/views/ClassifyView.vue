@@ -18,7 +18,7 @@ const { t, txt, err, gb, num } = useI18n()
 onMounted(() => store.ensureLoaded(settings.classifyRequest, settings.minIdleDays))
 const reload = () => store.load(settings.classifyRequest, settings.minIdleDays)
 const hasProjects = computed(() => store.visible.some((c) => c.project !== null))
-const hasFiles = computed(() => store.visible.some((c) => c.origin === 'file' || c.origin === 'duplicate' || c.origin === 'orphan'))
+const hasFiles = computed(() => store.visible.some((c) => c.origin === 'file' || c.origin === 'duplicate' || c.origin === 'orphan' || c.origin === 'tidy'))
 const inUse = computed(() => inUseGroups(store.visible))
 
 /** Perfil que bate com a seleção atual; mexer à mão vira "personalizada". */
@@ -34,6 +34,7 @@ function savePreset() {
   if (settings.savePreset(presetName.value, savablePreset(store.selected, store.candidates))) presetName.value = ''
 }
 const activeSaved = computed(() => (preset.value.startsWith('saved:') ? settings.selectionPresets[Number(preset.value.slice(6))] : undefined))
+const findTidy = () => store.findTidy(settings.classifyRequest, settings.minIdleDays)
 const findDuplicates = () => store.findDuplicates(settings.classifyRequest, settings.minIdleDays)
 
 function onMinIdle(event: Event) {
@@ -154,9 +155,24 @@ function skipText(s: SkippedDto): string {
               <span v-if="store.duplicatesStatus === 'running'" class="spin-ring" aria-hidden="true" />
               {{ store.duplicatesStatus === 'running' ? t('classify.findingDuplicates') : t('classify.findDuplicates') }}
             </button>
+            <button
+              v-if="store.activeTab === 'D'"
+              type="button"
+              class="btn"
+              data-test="find-tidy"
+              :disabled="store.tidyStatus === 'running'"
+              :title="t('classify.tidyHint')"
+              @click="findTidy"
+            >
+              <span v-if="store.tidyStatus === 'running'" class="spin-ring" aria-hidden="true" />
+              {{ store.tidyStatus === 'running' ? t('classify.findingTidy') : t('classify.findTidy') }}
+            </button>
             <button type="button" class="btn" data-test="toggle-tier" @click="store.toggleTier(store.activeTab)">{{ t('classify.toggleTier') }}</button>
           </div>
         </div>
+        <p v-if="store.activeTab === 'D' && store.tidy" class="small muted" data-test="tidy-summary">
+          {{ store.tidy.emptyFolders + store.tidy.brokenShortcuts === 0 ? t('classify.tidyNone') : t('classify.tidySummary', { empty: store.tidy.emptyFolders, links: store.tidy.brokenShortcuts }) }}
+        </p>
         <p v-if="store.activeTab === 'D' && store.duplicates" class="small muted" data-test="duplicates-summary">
           {{
             t('classify.duplicatesSummary', {

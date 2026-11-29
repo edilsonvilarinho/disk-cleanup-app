@@ -9,7 +9,7 @@ use disk_cleanup_domain::{
 use crate::{
     expand_template, AppError, Catalog, CatalogRepository, CatalogRule, DuplicateGroup,
     Environment, FoundArtifact, OrphanFinder, PathInspector, ProcessProbe, ProjectFinder,
-    ProjectProfile, RuleTarget, TrashBin, TrashInfo,
+    ProjectProfile, RuleTarget, TidyItem, TidyKind, TrashBin, TrashInfo,
 };
 
 /// Por que uma regra do catálogo não virou candidato.
@@ -93,6 +93,8 @@ pub struct ClassificationReport {
     pub watched_processes: BTreeMap<String, Vec<String>>,
     /// Itens antigos da Lixeira oferecidos, quando há.
     pub trash: Option<TrashInfo>,
+    /// `id` dos candidatos de arrumação (pasta vazia, atalho quebrado).
+    pub tidy: Vec<String>,
 }
 
 impl ClassificationReport {
@@ -119,6 +121,7 @@ pub struct ClassifyService<'a> {
     orphans: Option<&'a dyn OrphanFinder>,
     processes: Option<&'a dyn ProcessProbe>,
     trash: Option<(&'a dyn TrashBin, u64, u32)>,
+    tidy: &'a [TidyItem],
 }
 
 /// Exclusões efetivas: obrigatórias + pastas das Configurações + catálogo.
@@ -159,7 +162,14 @@ impl<'a> ClassifyService<'a> {
             orphans: None,
             processes: None,
             trash: None,
+            tidy: &[],
         }
+    }
+
+    /// Pastas vazias e atalhos quebrados (da última busca) como candidatos do tier D.
+    pub fn with_tidy(mut self, items: &'a [TidyItem]) -> Self {
+        self.tidy = items;
+        self
     }
 
     /// Oferece como candidato do tier C o que está na Lixeira há
@@ -235,6 +245,7 @@ impl<'a> ClassifyService<'a> {
             orphans: Vec::new(),
             watched_processes: BTreeMap::new(),
             trash: None,
+            tidy: Vec::new(),
         };
         for rule in catalog.rules.iter().chain(self.user_rules) {
             match self.evaluate(rule, &report.exclusions, &guard, &running) {
@@ -306,6 +317,7 @@ impl<'a> ClassifyService<'a> {
         }
         self.find_orphans(&catalog, &mut report, &guard);
         self.find_old_trash(&mut report);
+        self.add_tidy(&mut report, &guard);
         let (files, now) = self.large_files;
         for file in files {
             let id = format!("file:{}", file.path);
@@ -414,6 +426,43 @@ impl<'a> ClassifyService<'a> {
                     availability,
                 });
             }
+        }
+    }
+
+    fn add_tidy(&self, report: &mut ClassificationReport, guard: &ToolchainGuard) {
+        for item in self.tidy {
+            let id = format!("tidy:{}", item.path);
+            if let Some(ex) = report.exclusions.conflicting(&item.path) {
+                report.skipped.push(SkippedRule {
+                    id,
+                    reason: SkipReason::Excluded(ex.reason.clone()),
+                });
+                continue;
+            }
+            let availability = match guard.blocking_reason(&item.path, &[]) {
+                Some(reason) => Availability::Blocked { reason },
+                None => Availability::Selectable,
+            };
+            let note = match &item.kind {
+                TidyKind::EmptyFolder => LocalizedText::new("pasta vazia", "empty folder"),
+                TidyKind::BrokenShortcut { target } => LocalizedText::new(
+                    &format!("atalho quebrado: {target} não existe"),
+                    &format!("broken shortcut: {target} does not exist"),
+                ),
+            };
+            report.tidy.push(id.clone());
+            report.candidates.push(Candidate {
+                id,
+                label: LocalizedText::same(&path_components(&item.path).pop().unwrap_or_default()),
+                tier: Tier::D,
+                action: Action::RemovePath {
+                    path: item.path.clone(),
+                },
+                size: item.size,
+                risk: Risk::Low,
+                note,
+                availability,
+            });
         }
     }
 

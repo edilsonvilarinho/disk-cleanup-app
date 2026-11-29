@@ -101,6 +101,14 @@ impl From<&disk_cleanup_application::SimulatedStep> for SimulationDto {
     }
 }
 
+/// Resultado da busca de pastas vazias e atalhos quebrados.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TidyDto {
+    pub empty_folders: usize,
+    pub broken_shortcuts: usize,
+}
+
 /// Volume montado; `media`: `ssd` | `hdd` | `unknown`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -562,6 +570,8 @@ impl From<&ClassificationReport> for ClassificationDto {
                         dto.idle_days = o.idle_days;
                     } else if r.trash.as_ref().is_some_and(|t| t.id == c.id) {
                         dto.origin = "trash";
+                    } else if r.tidy.contains(&c.id) {
+                        dto.origin = "tidy";
                     }
                     dto
                 })

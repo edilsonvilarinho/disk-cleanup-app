@@ -28,7 +28,7 @@ pub use ports::{
     ActionRunner, CatalogRepository, CommandOutcome, Environment, ExecutionProgress, FileRecord,
     FileWalker, FolderInfo, FoundArtifact, MountedVolume, OrphanFinder, PathInspector, PlanCodec,
     PortError, ProcessProbe, ProjectFinder, RemovalOutcome, ScanProgress, SpaceItem, SpaceKind,
-    SystemSpace, TrashBin, TrashEntry, VolumeInfo, WalkStats,
+    SystemSpace, TidyFinder, TidyItem, TidyKind, TrashBin, TrashEntry, VolumeInfo, WalkStats,
 };
 pub use simulate::{SimOutcome, SimulatedStep, Simulation};
 pub use survey::{SurveyReport, SurveyRequest, SurveyService};

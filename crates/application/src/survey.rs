@@ -23,7 +23,7 @@ const TYPE_EXTENSIONS: usize = 5;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SurveyRequest {
-    /// Raiz do volume, ex.: `C:\` ou `/`.
+    /// Raiz do volume, ex.: `C:` ou `/`.
     pub volume_root: String,
     /// Perfil do usuário a detalhar (onde vive a maior parte do lixo).
     pub profile: Option<String>,

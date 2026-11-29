@@ -7,7 +7,7 @@ use disk_cleanup_domain::ByteSize;
 #[derive(Debug, Clone)]
 pub struct SpaceRoots {
     pub windows: bool,
-    /// Raiz da unidade do sistema (`C:\`).
+    /// Raiz da unidade do sistema (`C:`).
     pub system_drive: Option<PathBuf>,
     /// `%LOCALAPPDATA%` (discos do WSL e do Docker Desktop).
     pub local_app_data: Option<PathBuf>,

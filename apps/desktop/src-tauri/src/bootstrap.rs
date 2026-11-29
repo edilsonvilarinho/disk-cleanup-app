@@ -16,16 +16,16 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 
 use disk_cleanup_application::Environment;
 use disk_cleanup_infrastructure::{
-    catalog_for, exclusions_for, FsActionRunner, FsProjectFinder, FsSystemSpace, JwalkFileWalker,
-    RegistryOrphanFinder, SkillPlanJsonCodec, SnapshotEnvironment, SpaceRoots, StdContentHasher,
-    SysinfoProcessProbe, SysinfoVolumeInfo, SystemTrashBin, TomlCatalogRepository,
-    WalkerPathInspector,
+    catalog_for, exclusions_for, FsActionRunner, FsProjectFinder, FsSystemSpace, FsTidyFinder,
+    JwalkFileWalker, RegistryOrphanFinder, SkillPlanJsonCodec, SnapshotEnvironment, SpaceRoots,
+    StdContentHasher, SysinfoProcessProbe, SysinfoVolumeInfo, SystemTrashBin,
+    TomlCatalogRepository, WalkerPathInspector,
 };
 
 use crate::dto::{
     ApprovalDto, ClassificationDto, DuplicatesDto, MountedVolumeDto, PlanDto, ReportDto,
     RestoreDto, RestorePointDto, RuleCheckDto, SimulationDto, SpaceItemDto, StepDto, SurveyDto,
-    SurveyRequestDto, SystemInfoDto, TierRunDto, UserCustomizationDto, VolumeDto,
+    SurveyRequestDto, SystemInfoDto, TidyDto, TierRunDto, UserCustomizationDto, VolumeDto,
 };
 use crate::error::ErrorDto;
 use crate::export;
@@ -178,6 +178,46 @@ fn set_background(
     }
     builder.build(&app).map_err(fail)?;
     Ok(())
+}
+
+/// Pastas vazias (só Área de Trabalho e Downloads) e atalhos quebrados (também
+/// Documentos e Menu Iniciar). Somente leitura.
+#[tauri::command]
+async fn find_tidy(app: AppHandle) -> Result<TidyDto, ErrorDto> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let env = SnapshotEnvironment::from_process();
+        let home = env.var(if OS == "windows" {
+            "USERPROFILE"
+        } else {
+            "HOME"
+        });
+        let under = |base: &Option<String>, name: &str| {
+            base.as_ref()
+                .map(|b| std::path::Path::new(b).join(name).display().to_string())
+        };
+        let scratch: Vec<String> = ["Desktop", "Downloads"]
+            .iter()
+            .filter_map(|d| under(&home, d))
+            .collect();
+        let mut links: Vec<String> = under(&home, "Documents").into_iter().collect();
+        links.extend(under(
+            &env.var("APPDATA"),
+            r"Microsoft\Windows\Start Menu\Programs",
+        ));
+        let session = app.state::<Session>();
+        Ok(service::find_tidy(
+            &session,
+            &FsTidyFinder::default(),
+            &FsTidyFinder {
+                empty_folders: false,
+                ..FsTidyFinder::default()
+            },
+            &scratch,
+            &links,
+        ))
+    })
+    .await
+    .map_err(join_error)?
 }
 
 #[tauri::command]
@@ -633,6 +673,7 @@ pub fn run(context: tauri::Context<tauri::Wry>) {
             classify,
             check_rule,
             find_duplicates,
+            find_tidy,
             volume_usage,
             set_background,
             build_plan,

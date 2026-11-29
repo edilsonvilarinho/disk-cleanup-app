@@ -49,7 +49,7 @@ pub trait VolumeInfo {
 /// Volume montado, para escolher o que varrer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MountedVolume {
-    /// Ponto de montagem (`C:\` ou `/media/u/pendrive`).
+    /// Ponto de montagem (`C:` ou `/media/u/pendrive`).
     pub root: String,
     pub file_system: String,
     pub total: ByteSize,
@@ -211,6 +211,28 @@ pub struct SpaceItem {
 pub trait SystemSpace {
     /// Do maior para o menor; itens sem tamanho por último.
     fn items(&self) -> Vec<SpaceItem>;
+}
+
+/// Item de arrumação: libera pouco espaço, mas sobra no perfil.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TidyKind {
+    /// Pasta sem nenhuma entrada.
+    EmptyFolder,
+    /// Atalho cujo destino local não existe mais (lido sem ambiguidade).
+    BrokenShortcut { target: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TidyItem {
+    pub kind: TidyKind,
+    pub path: String,
+    pub size: ByteSize,
+}
+
+/// Procura pastas vazias e atalhos quebrados nas pastas dadas. Somente
+/// leitura; nunca segue link nem junction; na dúvida, não reporta.
+pub trait TidyFinder {
+    fn find(&self, roots: &[String]) -> Vec<TidyItem>;
 }
 
 /// Nomes dos executáveis em execução agora (ex.: `chrome.exe`). Lista vazia

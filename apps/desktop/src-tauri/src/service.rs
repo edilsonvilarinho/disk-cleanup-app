@@ -21,7 +21,7 @@ use crate::dto::{
     ApprovalDto, ClassificationDto, DuplicatesDto, ExecutionEventDto, ItemResultDto,
     MountedVolumeDto, PlanDto, ProfileDto, ReportDto, RestoreDto, RestorePointDto, RuleCheckDto,
     SimulationDto, SpaceItemDto, StepDto, SurveyDto, SurveyRequestDto, SystemInfoDto, TextDto,
-    TierRunDto, UserCustomizationDto, UserRuleDto, VolumeDto,
+    TidyDto, TierRunDto, UserCustomizationDto, UserRuleDto, VolumeDto,
 };
 use crate::error::ErrorDto;
 
@@ -36,6 +36,8 @@ struct SessionState {
     largest: Vec<LargeFile>,
     /// Grupos da última busca de duplicados (cópias viram candidatos do tier D).
     duplicates: Vec<DuplicateGroup>,
+    /// Pastas vazias e atalhos quebrados da última busca (tier D, desmarcados).
+    tidy: Vec<disk_cleanup_application::TidyItem>,
     runs: Vec<TierRun>,
 }
 
@@ -337,15 +339,20 @@ pub fn classify_custom(
         .iter()
         .map(user_rule)
         .collect::<Result<_, _>>()?;
-    let (largest, duplicates) = {
+    let (largest, duplicates, tidy) = {
         let state = session.lock();
-        (state.largest.clone(), state.duplicates.clone())
+        (
+            state.largest.clone(),
+            state.duplicates.clone(),
+            state.tidy.clone(),
+        )
     };
     let now = now_secs();
     let mut service = ClassifyService::new(catalog, env, inspector)
         .with_large_files(&largest, now)
         .with_user_rules(&rules, &custom.disabled_profiles)
-        .with_duplicates(&duplicates);
+        .with_duplicates(&duplicates)
+        .with_tidy(&tidy);
     if let Some(search) = ports.projects {
         service = service.with_projects(search.finder, search.roots);
     }
@@ -420,6 +427,29 @@ pub fn find_duplicates(
     let dto = DuplicatesDto::from(&report);
     session.lock().duplicates = report.groups;
     Ok(dto)
+}
+
+/// Guarda pastas vazias e atalhos quebrados para a próxima classificação.
+/// `scratch`: pastas de rascunho (vazias e atalhos); `links`: só atalhos.
+pub fn find_tidy(
+    session: &Session,
+    scratch: &dyn disk_cleanup_application::TidyFinder,
+    links: &dyn disk_cleanup_application::TidyFinder,
+    scratch_roots: &[String],
+    link_roots: &[String],
+) -> TidyDto {
+    let mut items = scratch.find(scratch_roots);
+    items.extend(links.find(link_roots));
+    let empty = items
+        .iter()
+        .filter(|i| matches!(i.kind, disk_cleanup_application::TidyKind::EmptyFolder))
+        .count();
+    let dto = TidyDto {
+        empty_folders: empty,
+        broken_shortcuts: items.len() - empty,
+    };
+    session.lock().tidy = items;
+    dto
 }
 
 pub fn build_plan(
