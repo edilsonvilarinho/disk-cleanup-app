@@ -23,6 +23,7 @@ import type {
   SimulationDto,
   SpaceItemDto,
   RestorePointDto,
+  MountedVolumeDto,
   ScanProgressDto,
   StepDto,
   SurveyDto,
@@ -452,6 +453,14 @@ export class DemoGateway implements DiskCleanupGateway {
       const outcome = c.kind === 'command' ? 'run' : c.kind === 'trash' ? 'empty_trash' : disposal === 'trash' ? 'trash' : 'remove'
       return { id: c.id, tier: c.tier, outcome, estimatedBytes: c.sizeBytes, nowBytes: outcome === 'run' ? null : c.sizeBytes, cause: null }
     })
+  }
+
+  async listVolumes(): Promise<MountedVolumeDto[]> {
+    return [
+      { root: 'C:\\', fileSystem: 'NTFS', totalBytes: TOTAL, freeBytes: INITIAL_FREE, removable: false, media: 'ssd' },
+      { root: 'D:\\', fileSystem: 'NTFS', totalBytes: gb(1863), freeBytes: gb(653), removable: false, media: 'hdd' },
+      { root: 'E:\\', fileSystem: 'exFAT', totalBytes: gb(119), freeBytes: gb(78), removable: true, media: 'unknown' },
+    ]
   }
 
   async createRestorePoint(): Promise<RestorePointDto> {

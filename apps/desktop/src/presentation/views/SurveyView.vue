@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useHistoryStore } from '../../application/stores/history'
 import { useSettingsStore } from '../../application/stores/settings'
 import { useSurveyStore } from '../../application/stores/survey'
@@ -26,7 +26,22 @@ const depth = ref<1 | 2>(settings.defaultDepth)
 
 const TONE: Record<Health, string> = { healthy: 'ok', warning: 'warn', critical: 'err' }
 
-const report = computed(() => survey.report)
+/** Volume em exibição: o do sistema, ou outro varrido nesta sessão (só análise). */
+const viewRoot = ref<string | null>(null)
+const systemRoot = computed(() => system.info?.volumeRoot ?? '')
+const scannedRoots = computed(() => Object.keys(survey.reports))
+const report = computed(() => (viewRoot.value && survey.reports[viewRoot.value]) || survey.report)
+const analysisOnly = computed(() => !!viewRoot.value && viewRoot.value !== systemRoot.value && !!survey.reports[viewRoot.value])
+/** Volumes a varrer: o do sistema sempre (é o que a classificação usa). */
+const extraRoots = ref<string[]>([])
+const otherVolumes = computed(() => (survey.volumes ?? []).filter((v) => v.root.toLowerCase() !== systemRoot.value.toLowerCase()))
+const slug = (root: string) => root.replace(/[^A-Za-z0-9]/g, '')
+function toggleVolume(root: string) {
+  extraRoots.value = extraRoots.value.includes(root) ? extraRoots.value.filter((r) => r !== root) : [...extraRoots.value, root]
+}
+onMounted(() => {
+  if (survey.volumes === null) void survey.loadVolumes()
+})
 /** Varredura anterior a esta no histórico (para o KPI "Usado"). */
 const previous = computed(() => (survey.historyId ? history.previousOf(survey.historyId) : null))
 const bars = (list: UsageEntryDto[]) => list.slice(0, 10).map((e) => ({ name: e.name, bytes: e.logicalBytes }))
@@ -125,7 +140,9 @@ async function copySpace(item: SpaceItemDto) {
 
 function start() {
   if (!system.info) return
-  void survey.run({ volumeRoot: system.info.volumeRoot, profile: system.info.profile, depth: depth.value })
+  viewRoot.value = null
+  const roots = [system.info.volumeRoot, ...otherVolumes.value.map((v) => v.root).filter((r) => extraRoots.value.includes(r))]
+  void survey.runVolumes(roots, system.info.volumeRoot, system.info.profile, depth.value)
 }
 </script>
 
@@ -169,7 +186,7 @@ function start() {
         </svg>
       </span>
       <div class="scan-title">
-        <h2>{{ t('survey.scanning', { root: system.info?.volumeRoot ?? '' }) }}</h2>
+        <h2>{{ t('survey.scanning', { root: survey.scanning?.root ?? systemRoot }) }}<template v-if="survey.scanning && survey.scanning.n > 1"> · {{ t('survey.volumeOf', { k: survey.scanning.k, n: survey.scanning.n }) }}</template></h2>
         <span class="small muted">{{ t('survey.readOnly') }}</span>
       </div>
       <span class="pill info live"><span class="dot" />{{ t('survey.live') }}</span>
@@ -194,6 +211,21 @@ function start() {
   <div v-if="survey.error" class="note warn-note" role="alert" data-test="survey-error">
     <span>{{ t('survey.failed', { error: err(survey.error) }) }}</span>
   </div>
+  <!-- Outros volumes ao lado de Varrer: o do sistema sempre entra (é o da classificação). -->
+  <div v-if="otherVolumes.length" class="field" style="flex-wrap: wrap" data-test="volumes">
+    <span class="small muted">{{ t('survey.alsoScan') }}</span>
+    <label v-for="v in otherVolumes" :key="v.root" class="chip-tier" :class="{ on: extraRoots.includes(v.root) }" style="--tc: var(--muted)">
+      <input type="checkbox" :data-test="`volume-${slug(v.root)}`" :checked="extraRoots.includes(v.root)" :disabled="survey.status === 'running'" @change="toggleVolume(v.root)" />
+      <span class="chip-txt"><strong class="mono">{{ v.root }}</strong><span class="small muted">{{ v.fileSystem }} · {{ t('survey.volumeFree', { free: gb(v.freeBytes) }) }}{{ v.removable ? ` · ${t('survey.removable')}` : '' }}</span></span>
+    </label>
+  </div>
+  <div v-if="scannedRoots.length > 1" class="field" style="flex-wrap: wrap" data-test="volume-view">
+    <fieldset class="seg-ctl" :aria-label="t('survey.viewVolume')">
+      <label v-for="r in scannedRoots" :key="r"><input class="sr-only" type="radio" name="volume-view" :value="r" :checked="(viewRoot ?? systemRoot) === r" :data-test="`view-volume-${slug(r)}`" @change="viewRoot = r" /><span class="mono">{{ r }}</span></label>
+    </fieldset>
+    <span v-if="analysisOnly" class="small muted" data-test="analysis-only">{{ t('survey.analysisOnly', { root: systemRoot }) }}</span>
+  </div>
+
   <div v-if="!report && survey.status !== 'running'" class="card empty">
     <h2>{{ t('survey.emptyTitle') }}</h2>
     <p class="muted">{{ t('survey.emptyBody') }}</p>

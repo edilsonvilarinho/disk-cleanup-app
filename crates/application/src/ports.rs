@@ -46,6 +46,19 @@ pub trait VolumeInfo {
     fn usage(&self, volume_root: &str) -> Result<VolumeUsage, PortError>;
 }
 
+/// Volume montado, para escolher o que varrer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MountedVolume {
+    /// Ponto de montagem (`C:\` ou `/media/u/pendrive`).
+    pub root: String,
+    pub file_system: String,
+    pub total: ByteSize,
+    pub free: ByteSize,
+    pub removable: bool,
+    /// `ssd` | `hdd` | `unknown`.
+    pub media: &'static str,
+}
+
 /// Recebe o progresso da varredura (para a UI).
 pub trait ScanProgress {
     fn scanned(&self, files: u64, logical: ByteSize);

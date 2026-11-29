@@ -23,9 +23,9 @@ use disk_cleanup_infrastructure::{
 };
 
 use crate::dto::{
-    ApprovalDto, ClassificationDto, DuplicatesDto, PlanDto, ReportDto, RestoreDto, RestorePointDto,
-    RuleCheckDto, SimulationDto, SpaceItemDto, StepDto, SurveyDto, SurveyRequestDto, SystemInfoDto,
-    TierRunDto, UserCustomizationDto, VolumeDto,
+    ApprovalDto, ClassificationDto, DuplicatesDto, MountedVolumeDto, PlanDto, ReportDto,
+    RestoreDto, RestorePointDto, RuleCheckDto, SimulationDto, SpaceItemDto, StepDto, SurveyDto,
+    SurveyRequestDto, SystemInfoDto, TierRunDto, UserCustomizationDto, VolumeDto,
 };
 use crate::error::ErrorDto;
 use crate::export;
@@ -392,6 +392,11 @@ async fn create_restore_point() -> Result<RestorePointDto, ErrorDto> {
 }
 
 #[tauri::command]
+fn list_volumes() -> Vec<MountedVolumeDto> {
+    service::list_volumes(disk_cleanup_infrastructure::mounted_volumes())
+}
+
+#[tauri::command]
 fn system_space() -> Vec<SpaceItemDto> {
     let env = SnapshotEnvironment::from_process();
     service::system_space(&FsSystemSpace::new(SpaceRoots::for_os(OS, &env)))
@@ -637,6 +642,7 @@ pub fn run(context: tauri::Context<tauri::Wry>) {
             restore_from_trash,
             simulate_plan,
             system_space,
+            list_volumes,
             create_restore_point,
             report,
             print_page,

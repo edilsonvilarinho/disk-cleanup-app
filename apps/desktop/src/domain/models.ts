@@ -131,6 +131,16 @@ export interface CandidateDto {
 
 export type CandidateOrigin = 'rule' | 'project' | 'file' | 'duplicate' | 'orphan' | 'trash'
 
+/** Volume montado, para escolher o que varrer. */
+export interface MountedVolumeDto {
+  root: string
+  fileSystem: string
+  totalBytes: number
+  freeBytes: number
+  removable: boolean
+  media: 'ssd' | 'hdd' | 'unknown'
+}
+
 /** Ponto de restauração do Windows (UAC sob demanda). */
 export interface RestorePointDto {
   status: 'created' | 'cancelled' | 'failed' | 'unsupported'

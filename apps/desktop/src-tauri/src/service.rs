@@ -18,10 +18,10 @@ use disk_cleanup_domain::{
 };
 
 use crate::dto::{
-    ApprovalDto, ClassificationDto, DuplicatesDto, ExecutionEventDto, ItemResultDto, PlanDto,
-    ProfileDto, ReportDto, RestoreDto, RestorePointDto, RuleCheckDto, SimulationDto, SpaceItemDto,
-    StepDto, SurveyDto, SurveyRequestDto, SystemInfoDto, TextDto, TierRunDto, UserCustomizationDto,
-    UserRuleDto, VolumeDto,
+    ApprovalDto, ClassificationDto, DuplicatesDto, ExecutionEventDto, ItemResultDto,
+    MountedVolumeDto, PlanDto, ProfileDto, ReportDto, RestoreDto, RestorePointDto, RuleCheckDto,
+    SimulationDto, SpaceItemDto, StepDto, SurveyDto, SurveyRequestDto, SystemInfoDto, TextDto,
+    TierRunDto, UserCustomizationDto, UserRuleDto, VolumeDto,
 };
 use crate::error::ErrorDto;
 
@@ -177,7 +177,11 @@ pub fn run_survey_in(
         depth: request.depth,
     })?;
     let elapsed = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
-    session.lock().largest = report.largest.clone();
+    // Só a varredura que inclui o perfil traz os arquivos grandes dele: varrer
+    // outro volume depois não pode apagar os candidatos do perfil.
+    if request.profile.is_some() {
+        session.lock().largest = report.largest.clone();
+    }
     Ok(SurveyDto::from_report(&report, elapsed))
 }
 
@@ -684,6 +688,13 @@ pub fn restore_point_result(outcome: ElevatedOutcome) -> RestorePointDto {
         ElevatedOutcome::Unsupported => ("unsupported", None),
     };
     RestorePointDto { status, detail }
+}
+
+/// Volumes montados para escolher o que varrer.
+pub fn list_volumes(
+    volumes: Vec<disk_cleanup_application::MountedVolume>,
+) -> Vec<MountedVolumeDto> {
+    volumes.iter().map(MountedVolumeDto::from).collect()
 }
 
 /// Espaço que o app não limpa (arquivos do sistema e discos virtuais). Só lê tamanhos.

@@ -14,6 +14,7 @@ import type {
   SimulationDto,
   SpaceItemDto,
   RestorePointDto,
+  MountedVolumeDto,
   StepDto,
   SurveyDto,
   SystemInfoDto,
@@ -64,6 +65,8 @@ export interface DiskCleanupGateway {
   previewTier(tier: Tier): Promise<StepDto[]>
   executeTier(tier: Tier, onEvent: (event: ExecutionEventDto) => void): Promise<TierRunDto>
   report(): Promise<ReportDto>
+  /** Volumes montados (para varrer mais de um na mesma sessão). */
+  listVolumes(): Promise<MountedVolumeDto[]>
   /** Cria um ponto de restauração do Windows (pede administrador). */
   createRestorePoint(): Promise<RestorePointDto>
   /** Arquivos do sistema e discos virtuais que o app não limpa (só tamanhos). */

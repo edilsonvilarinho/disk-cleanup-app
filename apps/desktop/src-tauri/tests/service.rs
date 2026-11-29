@@ -493,6 +493,58 @@ fn large_files_from_the_survey_become_file_candidates() {
     let file = dto.candidates.iter().find(|c| c.origin == "file").unwrap();
     assert_eq!(file.id, r"file:C:\Users\u\Downloads\ubuntu.iso");
     assert_eq!((file.tier.as_str(), file.idle_days), ("D", None));
+
+    // Varrer outro volume (sem perfil) depois não apaga os arquivos grandes do perfil.
+    let other = SurveyRequestDto {
+        volume_root: r"D:\".into(),
+        profile: None,
+        depth: 1,
+    };
+    run_survey_in(
+        &session,
+        &Big,
+        &Volume,
+        &CallbackProgress::new(|_, _| {}),
+        &other,
+    )
+    .unwrap();
+    let again = classify(
+        &session,
+        &Catalogue,
+        &env(),
+        &Inspector,
+        ExclusionList::default(),
+        &[],
+    )
+    .unwrap();
+    assert!(again.candidates.iter().any(|c| c.origin == "file"));
+}
+
+#[test]
+fn volumes_montados_viram_dto_em_camel_case() {
+    use disk_cleanup_application::MountedVolume;
+    let dto = disk_cleanup_desktop_lib::list_volumes(vec![MountedVolume {
+        root: r"E:\".into(),
+        file_system: "exFAT".into(),
+        total: ByteSize::from_bytes(100),
+        free: ByteSize::from_bytes(40),
+        removable: true,
+        media: "unknown",
+    }]);
+    let json = serde_json::to_value(&dto).unwrap();
+    assert_eq!(json[0]["root"], r"E:\");
+    assert_eq!(json[0]["fileSystem"], "exFAT");
+    assert_eq!(
+        (
+            json[0]["totalBytes"].as_u64(),
+            json[0]["freeBytes"].as_u64()
+        ),
+        (Some(100), Some(40))
+    );
+    assert_eq!(
+        (json[0]["removable"].as_bool(), json[0]["media"].as_str()),
+        (Some(true), Some("unknown"))
+    );
 }
 
 #[test]

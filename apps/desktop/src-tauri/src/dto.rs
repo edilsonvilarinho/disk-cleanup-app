@@ -101,6 +101,31 @@ impl From<&disk_cleanup_application::SimulatedStep> for SimulationDto {
     }
 }
 
+/// Volume montado; `media`: `ssd` | `hdd` | `unknown`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MountedVolumeDto {
+    pub root: String,
+    pub file_system: String,
+    pub total_bytes: u64,
+    pub free_bytes: u64,
+    pub removable: bool,
+    pub media: &'static str,
+}
+
+impl From<&disk_cleanup_application::MountedVolume> for MountedVolumeDto {
+    fn from(v: &disk_cleanup_application::MountedVolume) -> Self {
+        Self {
+            root: v.root.clone(),
+            file_system: v.file_system.clone(),
+            total_bytes: v.total.bytes(),
+            free_bytes: v.free.bytes(),
+            removable: v.removable,
+            media: v.media,
+        }
+    }
+}
+
 /// Resultado do ponto de restauração: `created` | `cancelled` (UAC recusado) |
 /// `failed` (`detail`: código de saída ou erro do sistema) | `unsupported`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

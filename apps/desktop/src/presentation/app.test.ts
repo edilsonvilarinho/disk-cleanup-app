@@ -254,6 +254,48 @@ describe('Survey', () => {
     expect(failing.wrapper.get('[data-test="system-space"]').text()).toContain('sem acesso')
   })
 
+  it('varre outros volumes em sequência; o do sistema alimenta a classificação e os outros são análise', async () => {
+    const dSurvey = { ...survey, volume: { ...survey.volume, usedBytes: 1210 * GIB, totalBytes: 1863 * GIB } }
+    const runSurvey = vi.fn(async (request: { volumeRoot: string }) => (request.volumeRoot === 'D:\\' ? dSurvey : survey))
+    const history = memoryHistoryStorage()
+    const { wrapper } = await mountApp('/', fakeGateway({ runSurvey }), { history })
+    expect(wrapper.get('[data-test="volumes"]').text()).toContain('D:\\')
+    expect(wrapper.find('[data-test="volume-C"]').exists()).toBe(false)
+    await wrapper.get('[data-test="volume-D"]').setValue(true)
+    await wrapper.get('[data-test="start-survey"]').trigger('click')
+    await flushPromises()
+    expect(runSurvey.mock.calls.map((c) => c[0])).toEqual([
+      { volumeRoot: 'C:\\', profile: 'C:\\Users\\u', depth: 2 },
+      { volumeRoot: 'D:\\', profile: null, depth: 2 },
+    ])
+    expect(history.load()).toHaveLength(2)
+    expect(wrapper.get('[data-test="kpi-used"]').text()).toContain('891,4 GB')
+    await wrapper.get('[data-test="view-volume-D"]').setValue(true)
+    expect(wrapper.get('[data-test="kpi-used"]').text()).toContain('1.210,0 GB')
+    expect(wrapper.get('[data-test="analysis-only"]').text()).toContain('usam C:\\')
+    await wrapper.get('[data-test="view-volume-C"]').setValue(true)
+    expect(wrapper.find('[data-test="analysis-only"]').exists()).toBe(false)
+  })
+
+  it('falha num volume extra não perde o do sistema', async () => {
+    const runSurvey = vi.fn(async (request: { volumeRoot: string }) => {
+      if (request.volumeRoot === 'D:\\') throw new Error('D:\\ indisponível')
+      return survey
+    })
+    const { wrapper } = await mountApp('/', fakeGateway({ runSurvey }))
+    await wrapper.get('[data-test="volume-D"]').setValue(true)
+    await wrapper.get('[data-test="start-survey"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-test="survey-error"]').text()).toContain('indisponível')
+    expect(wrapper.get('[data-test="kpi-used"]').text()).toContain('891,4 GB')
+    expect(wrapper.find('[data-test="volume-view"]').exists()).toBe(false)
+  })
+
+  it('sem lista de volumes, varre só o do sistema', async () => {
+    const { wrapper } = await mountApp('/', fakeGateway({ listVolumes: vi.fn(async () => Promise.reject(new Error('x'))) }))
+    expect(wrapper.find('[data-test="volumes"]').exists()).toBe(false)
+  })
+
   it('busca mostra 10 por vez', async () => {
     const many = Array.from({ length: 23 }, (_, i) => ({ path: `C:\\f\\a${i}.bin`, bytes: (100 - i) * GIB, modified: null }))
     const { wrapper } = await mountApp('/', fakeGateway({ runSurvey: vi.fn(async () => ({ ...survey, topFiles: many })) }))

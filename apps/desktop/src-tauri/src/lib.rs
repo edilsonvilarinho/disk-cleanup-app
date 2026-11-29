@@ -11,10 +11,10 @@ mod update;
 pub use bootstrap::run;
 pub use dto::{
     ApprovalDto, BlockDto, CandidateDto, CauseDto, ClassificationDto, DuplicatesDto, ExclusionDto,
-    ExecutionEventDto, ItemResultDto, PlanDto, PlanTierDto, ProfileDto, ReportDto, RestoreDto,
-    RestorePointDto, RuleCheckDto, SimulationDto, SkippedDto, SpaceItemDto, StepDto, SurveyDto,
-    SurveyRequestDto, SystemInfoDto, TextDto, TierRunDto, TreeNodeDto, UsageEntryDto,
-    UserCustomizationDto, UserRuleDto, VolumeDto,
+    ExecutionEventDto, ItemResultDto, MountedVolumeDto, PlanDto, PlanTierDto, ProfileDto,
+    ReportDto, RestoreDto, RestorePointDto, RuleCheckDto, SimulationDto, SkippedDto, SpaceItemDto,
+    StepDto, SurveyDto, SurveyRequestDto, SystemInfoDto, TextDto, TierRunDto, TreeNodeDto,
+    UsageEntryDto, UserCustomizationDto, UserRuleDto, VolumeDto,
 };
 pub use error::ErrorDto;
 pub use export::{
@@ -24,10 +24,11 @@ pub use export::{
 };
 pub use service::{
     approve_plan, build_plan, check_rule, classify, classify_custom, classify_projects,
-    execute_tier, execute_tier_with, find_duplicates, preview_tier, report, restore_from_trash,
-    restore_point_result, run_survey, run_survey_in, safety_guard, simulate_plan, system_info,
-    system_space, volume_usage, CallbackExecution, CallbackProgress, ClassifyPorts,
-    ElevatedOutcome, ExecutePorts, ProjectSearch, Session, SimulationPorts, RESTORE_POINT_ARGS,
+    execute_tier, execute_tier_with, find_duplicates, list_volumes, preview_tier, report,
+    restore_from_trash, restore_point_result, run_survey, run_survey_in, safety_guard,
+    simulate_plan, system_info, system_space, volume_usage, CallbackExecution, CallbackProgress,
+    ClassifyPorts, ElevatedOutcome, ExecutePorts, ProjectSearch, Session, SimulationPorts,
+    RESTORE_POINT_ARGS,
 };
 pub use update::{
     beta_manifest_url, manifest_url, releases_api_url, stable_manifest_url, DownloadProgress,

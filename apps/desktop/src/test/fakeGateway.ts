@@ -30,6 +30,10 @@ export function fakeGateway(overrides: Partial<DiskCleanupGateway> = {}): DiskCl
     }),
     report: vi.fn(async () => report),
     createRestorePoint: vi.fn(async () => ({ status: 'created' as const, detail: null })),
+    listVolumes: vi.fn(async () => [
+      { root: 'C:\\', fileSystem: 'NTFS', totalBytes: 953 * 1024 ** 3, freeBytes: 61.6 * 1024 ** 3, removable: false, media: 'ssd' as const },
+      { root: 'D:\\', fileSystem: 'NTFS', totalBytes: 1863 * 1024 ** 3, freeBytes: 653 * 1024 ** 3, removable: false, media: 'hdd' as const },
+    ]),
     systemSpace: vi.fn(async () => [
       { kind: 'docker_disk' as const, path: 'C:\\Users\\u\\AppData\\Local\\Docker\\wsl\\disk\\docker_data.vhdx', sizeBytes: 64 * 1024 ** 3 },
       { kind: 'pagefile' as const, path: 'C:\\pagefile.sys', sizeBytes: 6 * 1024 ** 3 },

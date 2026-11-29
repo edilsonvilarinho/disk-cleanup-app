@@ -91,6 +91,32 @@ fn inspector_measures_directories_and_single_files() {
 }
 
 #[test]
+fn volumes_montados_incluem_o_do_diretorio_atual_com_capacidade() {
+    let here = std::env::current_dir()
+        .unwrap()
+        .display()
+        .to_string()
+        .to_lowercase();
+    let volumes = disk_cleanup_infrastructure::mounted_volumes();
+    assert!(!volumes.is_empty());
+    assert!(volumes
+        .iter()
+        .all(|v| v.total.bytes() > 0 && v.free <= v.total));
+    assert!(volumes
+        .iter()
+        .all(|v| ["ssd", "hdd", "unknown"].contains(&v.media)));
+    assert!(
+        volumes
+            .iter()
+            .any(|v| here.starts_with(&v.root.to_lowercase())),
+        "{here} fora de {volumes:?}"
+    );
+    let mut roots: Vec<&str> = volumes.iter().map(|v| v.root.as_str()).collect();
+    roots.dedup();
+    assert_eq!(roots.len(), volumes.len());
+}
+
+#[test]
 fn volume_info_resolves_the_volume_that_contains_a_path() {
     let dir = tree();
     let usage = SysinfoVolumeInfo

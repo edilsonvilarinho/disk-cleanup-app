@@ -31,5 +31,5 @@ pub use projects::FsProjectFinder;
 pub use runner::{FsActionRunner, Recycler, SystemRecycler};
 pub use system_space::{FsSystemSpace, SpaceRoots};
 pub use trash_bin::{trash_entry, trash_physical_path, trash_port_error, SystemTrashBin};
-pub use volume::SysinfoVolumeInfo;
+pub use volume::{mounted_volumes, SysinfoVolumeInfo};
 pub use walker::JwalkFileWalker;
