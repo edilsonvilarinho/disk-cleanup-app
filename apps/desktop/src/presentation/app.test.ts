@@ -1277,6 +1277,23 @@ function seeded(): ScanSnapshot[] {
   return [a, b]
 }
 
+/** Três varreduras em ordem cronológica (a, b, c) com valores distintos em cada coluna ordenável. */
+function threeScans(): ScanSnapshot[] {
+  const base = { volumeRoot: 'C:\\', profilePath: null, depth: 2 as const }
+  const scan = (id: string, at: string, usedGb: number, freeGb: number, files: number, elapsedMs: number): ScanSnapshot => ({
+    ...toSnapshot(survey, { ...base, id, at: new Date(at) }),
+    usedBytes: usedGb * GIB,
+    freeBytes: freeGb * GIB,
+    files,
+    elapsedMs,
+  })
+  return [
+    scan('a', '2026-11-10T10:00:00Z', 30, 70, 100, 5_000),
+    scan('b', '2026-11-15T10:00:00Z', 10, 90, 300, 9_000),
+    scan('c', '2026-11-20T10:00:00Z', 20, 80, 200, 1_000),
+  ]
+}
+
 describe('Backup das configurações', () => {
   const file = (settings: Record<string, unknown>) =>
     JSON.stringify({ app: 'disk-cleanup', kind: 'settings', version: 1, appVersion: '0.1.0-beta.6', exportedAt: '2026-11-02T10:00:00Z', settings })
@@ -1516,6 +1533,82 @@ describe('Histórico', () => {
     await flushPromises()
     expect(wrapper.find('[data-test="detail-no-profile"]').exists()).toBe(true)
     expect(wrapper.get('[data-test="detail-roots"]').text()).toContain('Windows')
+  })
+
+  it('ordena a tabela por Usado, Livre, Arquivos e Duração em ciclo, a partir da ordem padrão (ORD-CA05)', async () => {
+    const { wrapper } = await mountApp('/historico', fakeGateway(), { history: memoryHistoryStorage(threeScans()) })
+    await flushPromises()
+    // Coluna Usado identifica a linha: 30 (a), 10 (b), 20 (c) GB.
+    const usedOrder = () => wrapper.findAll('[data-test="history-row"]').map((r) => r.findAll('td')[2]!.text())
+    const click = (key: string) => wrapper.get(`[data-test="sort-${key}"] button`).trigger('click')
+    expect(usedOrder()).toEqual(['20,0', '10,0', '30,0'])
+
+    await click('used')
+    expect(usedOrder()).toEqual(['30,0', '20,0', '10,0'])
+    expect(wrapper.get('[data-test="sort-used"]').attributes('aria-sort')).toBe('descending')
+    await click('used')
+    expect(usedOrder()).toEqual(['10,0', '20,0', '30,0'])
+    expect(wrapper.get('[data-test="sort-used"]').attributes('aria-sort')).toBe('ascending')
+    await click('used')
+    expect(usedOrder()).toEqual(['20,0', '10,0', '30,0'])
+    expect(wrapper.get('[data-test="sort-used"]').attributes('aria-sort')).toBe('none')
+
+    // Livre: 70 (a), 90 (b), 80 (c). Decrescente: b, c, a.
+    await click('free')
+    expect(usedOrder()).toEqual(['10,0', '20,0', '30,0'])
+    await click('free')
+    expect(usedOrder()).toEqual(['30,0', '20,0', '10,0'])
+
+    // Arquivos: 100 (a), 300 (b), 200 (c). Decrescente: b, c, a.
+    await click('files')
+    expect(usedOrder()).toEqual(['10,0', '20,0', '30,0'])
+    await click('files')
+    expect(usedOrder()).toEqual(['30,0', '20,0', '10,0'])
+
+    // Duração: 5 s (a), 9 s (b), 1 s (c). Decrescente: b, a, c.
+    await click('duration')
+    expect(usedOrder()).toEqual(['10,0', '30,0', '20,0'])
+    await click('duration')
+    expect(usedOrder()).toEqual(['20,0', '30,0', '10,0'])
+  })
+
+  it('Δ usado com a primeira varredura (Δ null) por último nas duas direções (ORD-CA05)', async () => {
+    const { wrapper } = await mountApp('/historico', fakeGateway(), { history: memoryHistoryStorage(threeScans()) })
+    await flushPromises()
+    const usedOrder = () => wrapper.findAll('[data-test="history-row"]').map((r) => r.findAll('td')[2]!.text())
+    // Δ: a null (30), b -20 (10), c +10 (20).
+    await wrapper.get('[data-test="sort-delta"] button').trigger('click')
+    expect(usedOrder()).toEqual(['20,0', '10,0', '30,0'])
+    await wrapper.get('[data-test="sort-delta"] button').trigger('click')
+    expect(usedOrder()).toEqual(['10,0', '20,0', '30,0'])
+  })
+
+  it('Data crescente mostra a varredura mais antiga primeiro (ORD-CA05)', async () => {
+    const { wrapper } = await mountApp('/historico', fakeGateway(), { history: memoryHistoryStorage(threeScans()) })
+    await flushPromises()
+    const usedOrder = () => wrapper.findAll('[data-test="history-row"]').map((r) => r.findAll('td')[2]!.text())
+    const dateHeader = () => wrapper.get('[data-test="sort-at"] button')
+    await dateHeader().trigger('click')
+    expect(usedOrder()).toEqual(['20,0', '10,0', '30,0'])
+    await dateHeader().trigger('click')
+    expect(usedOrder()).toEqual(['30,0', '10,0', '20,0'])
+  })
+
+  it('histórico com uma varredura: ordenar por Δ não falha e mantém Δ como — (ORD-CB02)', async () => {
+    const [only] = threeScans()
+    const { wrapper } = await mountApp('/historico', fakeGateway(), { history: memoryHistoryStorage([only!]) })
+    await flushPromises()
+    const deltaHeader = () => wrapper.get('[data-test="sort-delta"] button')
+    await deltaHeader().trigger('click')
+    expect(wrapper.get('[data-test="sort-delta"]').attributes('aria-sort')).toBe('descending')
+    let rows = wrapper.findAll('[data-test="history-row"]')
+    expect(rows).toHaveLength(1)
+    expect(rows[0]!.findAll('td')[4]!.text()).toBe('—')
+    await deltaHeader().trigger('click')
+    expect(wrapper.get('[data-test="sort-delta"]').attributes('aria-sort')).toBe('ascending')
+    rows = wrapper.findAll('[data-test="history-row"]')
+    expect(rows).toHaveLength(1)
+    expect(rows[0]!.findAll('td')[4]!.text()).toBe('—')
   })
 
   it('o Survey mostra a variação desde a varredura anterior', async () => {
