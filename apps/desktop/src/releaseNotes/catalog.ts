@@ -8,6 +8,79 @@ import type { ReleaseNotes } from '../domain/releaseNotes'
 
 export const RELEASE_NOTES: ReleaseNotes[] = [
   {
+    version: '0.1.0-beta.10',
+    date: '2026-12-05',
+    headline: { pt: 'Tabelas ordenáveis, execução enxuta e uma janela só', en: 'Sortable tables, a leaner execution and a single window' },
+    summary: {
+      pt: 'Clique no cabeçalho para ordenar, a Execução mostra só o que importa em limpezas grandes, o Histórico tem páginas, o export segue o tema e o app não abre duas vezes.',
+      en: 'Click a header to sort, the Execution shows only what matters in big cleanups, the History has pages, exports follow the theme and the app no longer opens twice.',
+    },
+    items: [
+      {
+        id: 'b10-sort',
+        kind: 'new',
+        area: { pt: 'Classificação, Histórico e Varredura', en: 'Classification, History and Survey' },
+        title: { pt: 'Ordenar por coluna', en: 'Sort by column' },
+        body: {
+          pt: 'Clique no cabeçalho (GB, Item, Data, Usado, Modificado…) para ordenar: o primeiro clique traz os maiores ou mais recentes, o segundo inverte e o terceiro volta à ordem original. A seleção não muda.',
+          en: 'Click a header (GB, Item, Date, Used, Modified…) to sort: the first click shows the largest or newest, the second reverses and the third goes back to the original order. The selection does not change.',
+        },
+      },
+      {
+        id: 'b10-execution',
+        kind: 'new',
+        area: { pt: 'Execução', en: 'Execution' },
+        title: { pt: 'Lista enxuta em limpezas grandes', en: 'A lean list in big cleanups' },
+        body: {
+          pt: 'Cada tier mostra a contagem por status, o item da vez e só o que pede atenção. Ver todos abre a lista inteira numa caixa com rolagem própria.',
+          en: 'Each tier shows the count per status, the current item and only what needs attention. Show all opens the full list in its own scrolling box.',
+        },
+      },
+      {
+        id: 'b10-history-pages',
+        kind: 'new',
+        area: { pt: 'Histórico', en: 'History' },
+        title: { pt: 'Varreduras em páginas de 10', en: 'Scans in pages of 10' },
+        body: {
+          pt: 'A tabela de varreduras mostra 10 por vez, com Anterior e Próxima logo abaixo.',
+          en: 'The scan table shows 10 at a time, with Previous and Next right below it.',
+        },
+        route: 'history',
+      },
+      {
+        id: 'b10-depth',
+        kind: 'new',
+        area: { pt: 'Varredura', en: 'Survey' },
+        title: { pt: 'Profundidade explicada', en: 'Depth explained' },
+        body: {
+          pt: '1 nível mede as pastas da raiz; 2 níveis mede também as subpastas delas. O disco inteiro é lido nos dois casos; muda só o detalhe.',
+          en: '1 level measures the root folders; 2 levels also measures their subfolders. The whole disk is read either way; only the detail changes.',
+        },
+        route: 'survey',
+      },
+      {
+        id: 'b10-export-theme',
+        kind: 'fixed',
+        area: { pt: 'Relatório', en: 'Report' },
+        title: { pt: 'PDF e PNG seguem o tema', en: 'PDF and PNG follow the theme' },
+        body: {
+          pt: 'Com o app no tema escuro, o cartão PNG e o PDF saem escuros; no claro, claros.',
+          en: 'With the app in the dark theme, the PNG card and the PDF come out dark; in the light theme, light.',
+        },
+      },
+      {
+        id: 'b10-single-instance',
+        kind: 'fixed',
+        area: { pt: 'App', en: 'App' },
+        title: { pt: 'Uma janela só', en: 'A single window' },
+        body: {
+          pt: 'Abrir o Disk Cleanup de novo traz a janela que já está aberta (mesmo escondida na bandeja) em vez de abrir outra.',
+          en: 'Opening Disk Cleanup again brings up the window that is already open (even hidden in the tray) instead of opening another one.',
+        },
+      },
+    ],
+  },
+  {
     version: '0.1.0-beta.9',
     date: '2026-11-28',
     headline: { pt: 'App aberto, Lixeira, simulação e varredura mais completa', en: 'Open apps, Recycle Bin, simulation and a fuller survey' },

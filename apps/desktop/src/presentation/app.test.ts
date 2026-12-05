@@ -2649,14 +2649,16 @@ describe('Notas de versão', () => {
 
   it('versão mais recente: GIF no item aberto, com texto alternativo; sem correções, sem atalho para elas', async () => {
     const { wrapper, pinia } = await mountApp('/', fakeGateway(), {
-      updater: fakeUpdater({ appVersion: vi.fn(async () => '0.1.0-beta.9') }),
-      saved: { seenVersion: '0.1.0-beta.8' },
+      updater: fakeUpdater({ appVersion: vi.fn(async () => '0.1.0-beta.10') }),
+      saved: { seenVersion: '0.1.0-beta.9' },
     })
     // GIF só existe quando gravado para a versão: aqui, injetado no item aberto.
     const [newest, ...rest] = useReleaseNotesStore(pinia).catalog
-    const [first, ...items] = newest!.items
+    const [first, ...items] = newest!.items.filter((i) => i.kind !== 'fixed')
     const gif = { src: 'rn-release-notes.gif', alt: { pt: 'O aviso acima da barra de status abre a gaveta.', en: 'The notice above the status bar opens the drawer.' } }
-    useReleaseNotesStore(pinia).catalog = [{ ...newest!, items: [{ ...first!, media: gif }, ...items] }, ...rest]
+    const patched = { ...newest!, items: [{ ...first!, media: gif }, ...items] }
+    useReleaseNotesStore(pinia).catalog = [patched, ...rest]
+    useReleaseNotesStore(pinia).pending = [patched]
     await flushPromises()
     expect(wrapper.find('[data-test="rn-open-fixes"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="rn-count-fixed"]').exists()).toBe(false)
@@ -2749,13 +2751,13 @@ describe('Notas de versão', () => {
     expect(wrapper.find('[data-test="rn-notice"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="rn-chip"]').exists()).toBe(false)
     const versions = wrapper.get('[data-test="rn-versions"]')
-    expect(versions.text()).toContain('4 versões')
+    expect(versions.text()).toContain('5 versões')
     // Série da instalada aberta; só betas: sem filtro e sem "séries anteriores".
     const series = versions.get('[data-test="series-0.1.0"]')
     expect(series.attributes('data-open')).toBe('true')
     expect(series.get('.grp-head').text()).toContain('em beta')
     expect(series.get('.grp-head').text()).toContain('instalada')
-    expect(series.get('.grp-head').text()).toContain('4 versões · 26 de nov. – 28 de nov.')
+    expect(series.get('.grp-head').text()).toContain('5 versões · 26 de nov. – 5 de dez.')
     expect(versions.find('[data-test="vh-filter"]').exists()).toBe(false)
     expect(versions.find('[data-test="vh-more"]').exists()).toBe(false)
     const b7 = versions.get('[data-test="rn-see-0.1.0-beta.7"]')
