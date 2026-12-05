@@ -20,7 +20,7 @@ a página rola por telas. Objetivo: 10 varreduras por página, com navegação c
 | `domain/paginate.ts` | domínio (puro) | `const HISTORY_PAGE_SIZE = 10`; `interface Page<T> { items: T[]; page: number; pages: number; from: number; to: number; total: number }`; `paginate<T>(rows: readonly T[], page: number, size: number): Page<T>` |
 | `presentation/views/HistoryView.vue` | apresentação | `page = ref(1)`; a tabela itera `paginate(rows, page, HISTORY_PAGE_SIZE).items`; pager abaixo da tabela, dentro do mesmo `.card` |
 | `styles/app.css` | estilo | `.pager` (linha flex: intervalo à esquerda, botões à direita), só variáveis existentes |
-| `i18n/messages.ts` | i18n | `history.range` ("{from}–{to} de {total}"), `history.pageOf` ("Página {k} de {n}"), `history.prev` ("Anterior"), `history.next` ("Próxima"), `history.pager` (rótulo do `<nav>`: "Páginas das varreduras") |
+| `i18n/messages.ts` | i18n | `history.pageRange` ("{from}–{to} de {total}"; `history.range` já existia nos KPIs), `history.pageOf` ("Página {k} de {n}"), `history.prev` ("Anterior"), `history.next` ("Próxima"), `history.pager` (rótulo do `<nav>`: "Páginas das varreduras") |
 
 ## Regras
 
@@ -49,11 +49,11 @@ a página rola por telas. Objetivo: 10 varreduras por página, com navegação c
 
 ## Critérios de aceite
 
-- [ ] **PAG-CA01** — Dada a tabela de `paginate`, quando aplicada, então devolve exatamente as saídas acima.
-- [ ] **PAG-CA02** — Dado o Histórico com 25 varreduras, quando a tela abre, então mostra 10 linhas (as mais recentes), "1–10 de 25" e "Página 1 de 3"; Próxima leva às linhas 11–20; Anterior desabilitado na 1ª e Próxima na 3ª.
-- [ ] **PAG-CA03** — Dado o Histórico com 10 varreduras, quando a tela abre, então não há pager.
-- [ ] **PAG-CA04** — Dada a página 3 de 3 com uma linha, quando o usuário exclui essa varredura, então a tela mostra a página 2 de 2.
-- [ ] **PAG-CA05** — Textos novos existem em pt e en.
+- [x] **PAG-CA01** — Dada a tabela de `paginate`, quando aplicada, então devolve exatamente as saídas acima.
+- [x] **PAG-CA02** — Dado o Histórico com 25 varreduras, quando a tela abre, então mostra 10 linhas (as mais recentes), "1–10 de 25" e "Página 1 de 3"; Próxima leva às linhas 11–20; Anterior desabilitado na 1ª e Próxima na 3ª.
+- [x] **PAG-CA03** — Dado o Histórico com 10 varreduras, quando a tela abre, então não há pager.
+- [x] **PAG-CA04** — Dada a página 3 de 3 com uma linha, quando o usuário exclui essa varredura, então a tela mostra a página 2 de 2.
+- [x] **PAG-CA05** — Textos novos existem em pt e en.
 
 ## Invariantes de segurança tocadas
 
@@ -63,3 +63,9 @@ Nenhuma. O histórico continua no `localStorage` do WebView.
 
 | Critério | Teste | Commit |
 |---|---|---|
+| PAG-CA01 | `apps/desktop/src/domain/paginate.test.ts:22` (tabela literal) | 4077516, 923cfb4 |
+| PAG-CB03 | `apps/desktop/src/domain/paginate.test.ts:44` | 4077516 |
+| PAG-CA02 | `apps/desktop/src/presentation/app.test.ts:1488` (inclui Anterior, prova por mutação) | 33b5f47, d20bde7 |
+| PAG-CA03, PAG-CB01 | `apps/desktop/src/presentation/app.test.ts:1526` | 33b5f47 |
+| PAG-CA04, PAG-CB02 | `apps/desktop/src/presentation/app.test.ts:1533` | 33b5f47 |
+| PAG-CA05 | `apps/desktop/src/presentation/app.test.ts:1549` | 33b5f47 |
