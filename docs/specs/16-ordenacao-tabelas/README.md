@@ -76,15 +76,15 @@ Caminhos relativos a `apps/desktop/src/`.
 
 ## Critérios de aceite
 
-- [ ] **ORD-CA01** — Dado `nextSort`, quando aplicado à tabela de ciclo, então devolve exatamente as saídas da tabela.
-- [ ] **ORD-CA02** — Dado `sortRows`, quando aplicado à tabela de linhas, então devolve a ordem da tabela, estável, nulos por último e sem mutar a entrada.
-- [ ] **ORD-CA03** — Dado `SortHeader`, quando clicado, então emite o próximo estado e o `<th>` expõe `aria-sort` correto e o rótulo acessível em pt e en.
-- [ ] **ORD-CA04** — Dada a Classificação com candidatos de tamanhos 0,9 / 8,3 / 1,6 GB, quando o usuário clica em GB, então as linhas ficam 8,3 / 1,6 / 0,9; outro clique inverte; outro volta à ordem original; trocar de aba mantém a ordem e a seleção.
-- [ ] **ORD-CA05** — Dado o Histórico com 3 varreduras, quando o usuário ordena por Usado, Livre, Δ, Arquivos, Duração e Data, então a tabela segue a coluna escolhida (padrão: mais recente primeiro).
-- [ ] **ORD-CA06** — Dada a busca de arquivos, quando o usuário ordena por GB, Arquivo ou Modificado, então a ordem vale antes do "Mostrar mais".
-- [ ] **ORD-CA07** — Dadas as pastas de nuvem, quando o usuário ordena por Pasta, Lógico, Real ou Placeholder, então a tabela segue a coluna.
+- [x] **ORD-CA01** — Dado `nextSort`, quando aplicado à tabela de ciclo, então devolve exatamente as saídas da tabela.
+- [x] **ORD-CA02** — Dado `sortRows`, quando aplicado à tabela de linhas, então devolve a ordem da tabela, estável, nulos por último e sem mutar a entrada.
+- [x] **ORD-CA03** — Dado `SortHeader`, quando clicado, então emite o próximo estado e o `<th>` expõe `aria-sort` correto e o rótulo acessível em pt e en.
+- [x] **ORD-CA04** — Dada a Classificação com candidatos de tamanhos 0,9 / 8,3 / 1,6 GB, quando o usuário clica em GB, então as linhas ficam 8,3 / 1,6 / 0,9; outro clique inverte; outro volta à ordem original; trocar de aba mantém a ordem e a seleção.
+- [x] **ORD-CA05** — Dado o Histórico com 3 varreduras, quando o usuário ordena por Usado, Livre, Δ, Arquivos, Duração e Data, então a tabela segue a coluna escolhida (padrão: mais recente primeiro).
+- [x] **ORD-CA06** — Dada a busca de arquivos, quando o usuário ordena por GB, Arquivo ou Modificado, então a ordem vale antes do "Mostrar mais".
+- [x] **ORD-CA07** — Dadas as pastas de nuvem, quando o usuário ordena por Pasta, Lógico, Real ou Placeholder, então a tabela segue a coluna.
 
-- [ ] **ORD-CA08** — Dado o Histórico com 25 varreduras na página 2, quando o usuário ordena por Usado (desc), então a tela volta à página 1 e mostra as 10 de maior Usado entre as 25 (não só entre as 10 da página).
+- [x] **ORD-CA08** — Dado o Histórico com 25 varreduras na página 2, quando o usuário ordena por Usado (desc), então a tela volta à página 1 e mostra as 10 de maior Usado entre as 25 (não só entre as 10 da página).
 
 ## Invariantes de segurança tocadas
 
@@ -94,3 +94,14 @@ Nenhuma. Ordenar não altera seleção, plano nem aprovação. Caminhos continua
 
 | Critério | Teste | Commit |
 |---|---|---|
+| ORD-CA01 | `apps/desktop/src/domain/sort.test.ts:35` (tabela literal) | 8715578, d48104e |
+| ORD-CA02 | `apps/desktop/src/domain/sort.test.ts:47`, `:59`, `:66` | 8715578, d48104e |
+| ORD-CB01 | `apps/desktop/src/domain/sort.test.ts:76` | 8715578 |
+| ORD-CA03 | `apps/desktop/src/presentation/components/sortHeader.test.ts:21`, `:32`, `:41`, `:50`, `:58` | fc71cdc |
+| ORD-CA04 | `apps/desktop/src/presentation/app.test.ts:635` | 5b4b0a4 |
+| ORD-CA05 | `apps/desktop/src/presentation/app.test.ts:1985`, `:2022`, `:2033` | 4475193 |
+| ORD-CB02 | `apps/desktop/src/presentation/app.test.ts:2044` | 4475193 |
+| ORD-CA06 | `apps/desktop/src/presentation/app.test.ts:483`, `:507`, `:518`, `:580` | 01a4774 |
+| ORD-CB03 | `apps/desktop/src/presentation/app.test.ts:483` | 01a4774 |
+| ORD-CA07 | `apps/desktop/src/presentation/app.test.ts:553`, `:564`, `:580` | 01a4774 |
+| ORD-CA08 | `apps/desktop/src/presentation/app.test.ts:1950` (prova por mutação: sem ordenar antes da página / sem voltar à página 1) | 2a5ea9c, ea633ff |
