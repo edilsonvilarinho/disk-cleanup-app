@@ -45,6 +45,8 @@ Caminhos relativos a `apps/desktop/src/`.
 - **ORD-RN06** — `sortRows` não muta a entrada.
 - **ORD-RN07** — A ordenação da Classificação vale para todas as abas de tier e sobrevive à troca de aba;
   a seleção (checkbox) não muda ao ordenar.
+- **ORD-RN09** — No Histórico paginado (#19), a ordenação vale para a lista inteira e só depois a página é
+  cortada; trocar a ordenação volta à página 1.
 - **ORD-RN08** — `aria-sort` do `<th>`: `ascending`/`descending` na coluna ativa, `none` nas demais
   ordenáveis; colunas não ordenáveis sem `aria-sort` e sem botão.
 
@@ -81,6 +83,8 @@ Caminhos relativos a `apps/desktop/src/`.
 - [ ] **ORD-CA05** — Dado o Histórico com 3 varreduras, quando o usuário ordena por Usado, Livre, Δ, Arquivos, Duração e Data, então a tabela segue a coluna escolhida (padrão: mais recente primeiro).
 - [ ] **ORD-CA06** — Dada a busca de arquivos, quando o usuário ordena por GB, Arquivo ou Modificado, então a ordem vale antes do "Mostrar mais".
 - [ ] **ORD-CA07** — Dadas as pastas de nuvem, quando o usuário ordena por Pasta, Lógico, Real ou Placeholder, então a tabela segue a coluna.
+
+- [ ] **ORD-CA08** — Dado o Histórico com 25 varreduras na página 2, quando o usuário ordena por Usado (desc), então a tela volta à página 1 e mostra as 10 de maior Usado entre as 25 (não só entre as 10 da página).
 
 ## Invariantes de segurança tocadas
 

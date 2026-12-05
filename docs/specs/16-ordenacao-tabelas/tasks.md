@@ -17,3 +17,7 @@
 - `feat(classificacao): ordenar candidatos por item e GB` — ORD-CA04
 - `feat(historico): ordenar varreduras por coluna` — ORD-CA05, ORD-CB02
 - `feat(varredura): ordenar busca de arquivos e pastas de nuvem` — ORD-CA06, ORD-CA07, ORD-CB03
+
+## I05 · Integração com a paginação (#19)
+
+- `test(historico): ordenação antes da página e volta à página 1` — ORD-CA08
