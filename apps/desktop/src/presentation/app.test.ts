@@ -10,6 +10,7 @@ import { gatewayPlugin } from '../application/gatewayPlugin'
 import { historyPlugin, memoryHistoryStorage, type HistoryStorage } from '../application/history'
 import { settingsPlugin, type Settings } from '../application/settings'
 import { useClassificationStore } from '../application/stores/classification'
+import { useExecutionStore } from '../application/stores/execution'
 import { usePlanStore } from '../application/stores/plan'
 import { useReleaseNotesStore } from '../application/stores/releaseNotes'
 import { useSettingsStore } from '../application/stores/settings'
@@ -18,6 +19,7 @@ import { updaterPlugin, type UpdaterPort } from '../application/updater'
 import { fakeBackground } from '../test/fakeBackground'
 import { fakeGateway } from '../test/fakeGateway'
 import { fakeUpdater, updateInfo } from '../test/fakeUpdater'
+import type { ItemResultDto } from '../domain/models'
 import { approval, candidate, classification, report, runA, runCTrash, stepsA, survey, systemInfo } from '../test/fixtures'
 import { GIB } from '../domain/format'
 import { toSnapshot, type ScanSnapshot } from '../domain/history'
@@ -1288,6 +1290,158 @@ describe('Execução', () => {
     )
     expect(failing.wrapper.get('[data-test="execute-error"]').text()).toContain('nenhum plano aprovado')
   })
+
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const stepsOf = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      ...stepsA[0]!,
+      id: `s${pad(i)}`,
+      label: { pt: `Item ${pad(i)}`, en: `Item ${pad(i)}` },
+    }))
+  const resultOf = (i: number, status: ItemResultDto['status']): ItemResultDto => ({
+    id: `s${pad(i)}`,
+    label: { pt: `Item ${pad(i)}`, en: `Item ${pad(i)}` },
+    tier: 'A',
+    estimatedBytes: 1024 ** 3,
+    freedBytes: 1024 ** 3,
+    status,
+    cause: null,
+    trashedBytes: 0,
+  })
+
+  it('EXL-CA02: em execução mostra resumo, item atual e lista compacta; ver todos abre a lista inteira', async () => {
+    const ctx = await executeScreen()
+    const { wrapper } = ctx
+    const exec = useExecutionStore(ctx.pinia)
+    exec.previews.A = stepsOf(20)
+    exec.running = 'A'
+    exec.live = {
+      ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`s${pad(i)}`, resultOf(i, 'ok')])),
+      s12: resultOf(12, 'partial'),
+      s13: 'running',
+    }
+    await flushPromises()
+
+    const summary = wrapper.get('[data-test="exec-summary"]').text()
+    expect(summary).toContain('ok 12')
+    expect(summary).toContain('parcial 1')
+    expect(summary).toContain('na fila 6')
+    expect(summary).toContain('rodando 1')
+    expect(wrapper.get('[data-test="exec-now"]').text()).toBe('Agora: Item 13')
+    // Compacta: running, parcial e os 5 ok mais recentes (s07..s11); fila descartada.
+    expect(wrapper.findAll('[data-test="running"] li')).toHaveLength(7)
+    expect(wrapper.get('[data-test="running"]').text()).not.toContain('Item 14')
+    expect(wrapper.get('[data-test="show-all"]').text()).toBe('Ver todos (20)')
+
+    await wrapper.get('[data-test="show-all"]').trigger('click')
+    expect(wrapper.findAll('[data-test="running"] li')).toHaveLength(20)
+    expect(wrapper.get('[data-test="running"]').text()).toContain('Item 19')
+    expect(wrapper.get('[data-test="show-all"]').text()).toBe('Mostrar menos')
+    expect(wrapper.find('.exec-scroll').exists()).toBe(true)
+
+    await wrapper.get('[data-test="show-all"]').trigger('click')
+    expect(wrapper.findAll('[data-test="running"] li')).toHaveLength(7)
+  })
+
+  it('EXL-CA03: tier concluído com 68 itens mostra pendentes e contagem ok oculta; ver todos mostra os 68', async () => {
+    const ctx = await executeScreen()
+    const { wrapper } = ctx
+    const exec = useExecutionStore(ctx.pinia)
+    exec.runs.A = {
+      ...runA,
+      items: Array.from({ length: 68 }, (_, i) => resultOf(i, i < 64 ? 'ok' : 'partial')),
+    }
+    await flushPromises()
+    await wrapper.findAll('[data-test="stage"]')[0]!.get('button').trigger('click')
+
+    expect(wrapper.findAll('[data-test="result"]')).toHaveLength(4)
+    expect(wrapper.get('[data-test="ok-hidden"]').text()).toContain('64 itens ok ocultos')
+    expect(wrapper.get('[data-test="show-all"]').text()).toBe('Ver todos (68)')
+
+    await wrapper.get('[data-test="show-all"]').trigger('click')
+    expect(wrapper.findAll('[data-test="result"]')).toHaveLength(68)
+    expect(wrapper.get('[data-test="show-all"]').text()).toBe('Mostrar menos')
+
+    await wrapper.get('[data-test="show-all"]').trigger('click')
+    expect(wrapper.findAll('[data-test="result"]')).toHaveLength(4)
+  })
+
+  it('EXL-CA04: mais de 8 passos da vez mostram 8 com ver todos; 8 passos não mostram botão', async () => {
+    const ctx = await executeScreen()
+    const { wrapper } = ctx
+    useExecutionStore(ctx.pinia).previews.A = stepsOf(30)
+    await flushPromises()
+    expect(wrapper.findAll('[data-test="step"]')).toHaveLength(8)
+    expect(wrapper.get('[data-test="show-all"]').text()).toBe('Ver todos (30)')
+
+    await wrapper.get('[data-test="show-all"]').trigger('click')
+    expect(wrapper.findAll('[data-test="step"]')).toHaveLength(30)
+    expect(wrapper.get('[data-test="show-all"]').text()).toBe('Mostrar menos')
+
+    const small = await executeScreen()
+    useExecutionStore(small.pinia).previews.A = stepsOf(8)
+    await flushPromises()
+    expect(small.wrapper.findAll('[data-test="step"]')).toHaveLength(8)
+    expect(small.wrapper.find('[data-test="show-all"]').exists()).toBe(false)
+  })
+
+  it('EXL-CB01: tier de um único item não mostra resumo nem ver todos', async () => {
+    const ctx = await executeScreen()
+    const { wrapper } = ctx
+    const exec = useExecutionStore(ctx.pinia)
+    exec.previews.A = stepsOf(1)
+    exec.running = 'A'
+    exec.live = { s00: 'running' }
+    await flushPromises()
+    expect(wrapper.find('[data-test="exec-summary"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="show-all"]').exists()).toBe(false)
+    expect(wrapper.findAll('[data-test="running"] li')).toHaveLength(1)
+
+    exec.runs.A = { ...runA, items: [resultOf(0, 'ok')] }
+    exec.running = null
+    exec.live = {}
+    await flushPromises()
+    await wrapper.findAll('[data-test="stage"]')[0]!.get('button').trigger('click')
+    expect(wrapper.find('[data-test="exec-summary"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="show-all"]').exists()).toBe(false)
+    expect(wrapper.findAll('[data-test="result"]')).toHaveLength(1)
+  })
+
+  it('EXL-CB02: tier concluído só com itens ok mostra resumo, nenhuma linha e ver todos', async () => {
+    const ctx = await executeScreen()
+    const { wrapper } = ctx
+    useExecutionStore(ctx.pinia).runs.A = {
+      ...runA,
+      items: Array.from({ length: 68 }, (_, i) => resultOf(i, 'ok')),
+    }
+    await flushPromises()
+    await wrapper.findAll('[data-test="stage"]')[0]!.get('button').trigger('click')
+
+    expect(wrapper.get('[data-test="exec-summary"]').text()).toContain('ok 68')
+    expect(wrapper.findAll('[data-test="result"]')).toHaveLength(0)
+    expect(wrapper.get('[data-test="ok-hidden"]').text()).toContain('68 itens ok ocultos')
+    expect(wrapper.get('[data-test="show-all"]').text()).toBe('Ver todos (68)')
+  })
+
+  it('EXL-CB03: ver todos aberto continua aberto quando o tier conclui', async () => {
+    const ctx = await executeScreen()
+    const { wrapper } = ctx
+    const exec = useExecutionStore(ctx.pinia)
+    exec.previews.A = stepsOf(20)
+    exec.running = 'A'
+    exec.live = { s00: 'running' }
+    await flushPromises()
+    await wrapper.get('[data-test="show-all"]').trigger('click')
+    expect(wrapper.findAll('[data-test="running"] li')).toHaveLength(20)
+
+    exec.runs.A = { ...runA, items: Array.from({ length: 20 }, (_, i) => resultOf(i, 'ok')) }
+    exec.running = null
+    exec.live = {}
+    await flushPromises()
+    expect(wrapper.get('[data-test="show-all"]').text()).toBe('Mostrar menos')
+    expect(wrapper.findAll('[data-test="result"]')).toHaveLength(20)
+    expect(wrapper.findAll('[data-test="stage"]')[0]!.attributes('data-open')).toBe('true')
+  })
 })
 
 describe('Execução com Lixeira', () => {
@@ -1445,6 +1599,15 @@ function threeScans(): ScanSnapshot[] {
     scan('b', '2026-11-15T10:00:00Z', 10, 90, 300, 9_000),
     scan('c', '2026-11-20T10:00:00Z', 20, 80, 200, 1_000),
   ]
+}
+
+/** `n` varreduras em ordem cronológica; `files` = 1..n, para identificar cada linha na tabela. */
+function scans(n: number): ScanSnapshot[] {
+  const base = { volumeRoot: 'C:\\', profilePath: null, depth: 2 as const }
+  return Array.from({ length: n }, (_, i) => ({
+    ...toSnapshot(survey, { ...base, id: `v${i}`, at: new Date(Date.UTC(2026, 9, 1) + i * 86_400_000) }),
+    files: i + 1,
+  }))
 }
 
 describe('Backup das configurações', () => {
@@ -1679,6 +1842,78 @@ describe('Histórico', () => {
     }
   })
 
+  it('pagina a tabela de 10 em 10, da mais recente para a mais antiga', async () => {
+    const { wrapper } = await mountApp('/historico', fakeGateway(), { history: memoryHistoryStorage(scans(25)) })
+    await flushPromises()
+    // Coluna 5 = arquivos: identifica a varredura de cada linha.
+    const files = () => wrapper.findAll('[data-test="history-row"]').map((r) => r.findAll('td')[5]!.text())
+    const range = () => wrapper.get('[data-test="history-range"]').text()
+    const page = () => wrapper.get('[data-test="history-page"]').text()
+    expect(files()).toEqual(['25', '24', '23', '22', '21', '20', '19', '18', '17', '16'])
+    expect(wrapper.get('[data-test="history-pager"]').attributes('aria-label')).toBe('Páginas das varreduras')
+    expect(range()).toBe('1–10 de 25')
+    expect(page()).toBe('Página 1 de 3')
+    expect(wrapper.get('[data-test="history-prev"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-test="history-next"]').attributes('disabled')).toBeUndefined()
+
+    await wrapper.get('[data-test="history-next"]').trigger('click')
+    expect(files()).toEqual(['15', '14', '13', '12', '11', '10', '9', '8', '7', '6'])
+    expect(range()).toBe('11–20 de 25')
+    expect(page()).toBe('Página 2 de 3')
+    expect(wrapper.get('[data-test="history-prev"]').attributes('disabled')).toBeUndefined()
+
+    await wrapper.get('[data-test="history-next"]').trigger('click')
+    expect(files()).toEqual(['5', '4', '3', '2', '1'])
+    expect(range()).toBe('21–25 de 25')
+    expect(page()).toBe('Página 3 de 3')
+    expect(wrapper.get('[data-test="history-next"]').attributes('disabled')).toBeDefined()
+
+    await wrapper.get('[data-test="history-prev"]').trigger('click')
+    expect(files()).toEqual(['15', '14', '13', '12', '11', '10', '9', '8', '7', '6'])
+    expect(range()).toBe('11–20 de 25')
+    expect(page()).toBe('Página 2 de 3')
+
+    await wrapper.get('[data-test="history-prev"]').trigger('click')
+    expect(files()).toEqual(['25', '24', '23', '22', '21', '20', '19', '18', '17', '16'])
+    expect(range()).toBe('1–10 de 25')
+    expect(page()).toBe('Página 1 de 3')
+    expect(wrapper.get('[data-test="history-prev"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('com 10 varreduras mostra uma página e nenhum pager', async () => {
+    const { wrapper } = await mountApp('/historico', fakeGateway(), { history: memoryHistoryStorage(scans(10)) })
+    await flushPromises()
+    expect(wrapper.findAll('[data-test="history-row"]')).toHaveLength(10)
+    expect(wrapper.find('[data-test="history-pager"]').exists()).toBe(false)
+  })
+
+  it('excluir a única linha da última página leva à página anterior', async () => {
+    const { wrapper } = await mountApp('/historico', fakeGateway(), { history: memoryHistoryStorage(scans(21)) })
+    await flushPromises()
+    expect(wrapper.findAll('[data-test="history-row"]')).toHaveLength(10)
+    await wrapper.get('[data-test="history-next"]').trigger('click')
+    await wrapper.get('[data-test="history-next"]').trigger('click')
+    expect(wrapper.get('[data-test="history-page"]').text()).toBe('Página 3 de 3')
+    expect(wrapper.findAll('[data-test="history-row"]')).toHaveLength(1)
+
+    await wrapper.get('[data-test="remove-scan"]').trigger('click')
+    expect(wrapper.get('[data-test="history-page"]').text()).toBe('Página 2 de 2')
+    expect(wrapper.get('[data-test="history-range"]').text()).toBe('11–20 de 20')
+    const files = wrapper.findAll('[data-test="history-row"]').map((r) => r.findAll('td')[5]!.text())
+    expect(files).toEqual(['11', '10', '9', '8', '7', '6', '5', '4', '3', '2'])
+  })
+
+  it('textos do pager existem em pt e en', async () => {
+    const { wrapper } = await mountApp('/historico', fakeGateway(), { history: memoryHistoryStorage(scans(25)), saved: { language: 'en' } })
+    await flushPromises()
+    expect(wrapper.findAll('[data-test="history-row"]')).toHaveLength(10)
+    expect(wrapper.get('[data-test="history-pager"]').attributes('aria-label')).toBe('Scan pages')
+    expect(wrapper.get('[data-test="history-range"]').text()).toBe('1–10 of 25')
+    expect(wrapper.get('[data-test="history-page"]').text()).toBe('Page 1 of 3')
+    expect(wrapper.get('[data-test="history-prev"]').text()).toBe('Previous')
+    expect(wrapper.get('[data-test="history-next"]').text()).toBe('Next')
+  })
+
   it('detalhe sem perfil avisa em vez de lista vazia', async () => {
     const [a] = seeded()
     const solo = { ...a!, profilePath: null, profile: [] }
@@ -1790,6 +2025,27 @@ describe('Exportação do relatório', () => {
     expect(width).toBe(1200)
     expect(vi.mocked(exporter.savePng).mock.calls[0]![1]).toMatch(/^disk-cleanup-relatorio-\d{4}-\d{2}-\d{2}\.png$/)
     expect(wrapper.get('[data-test="export-saved"]').text()).toContain('C:\\Users\\u\\r.png')
+  })
+
+  it('imagem segue o tema ativo no clique: escuro no modo sistema e claro após trocar', async () => {
+    const exporter = fakeExporter()
+    const { wrapper, theme } = await mountApp('/relatorio', fakeGateway(), { exporter })
+    await flushPromises()
+
+    // Modo sistema com preferência escura (prefersDark = () => true) resolve para o tema escuro.
+    theme.setMode('system')
+    await wrapper.get('[data-test="export-image"]').trigger('click')
+    await flushPromises()
+    const dark = vi.mocked(exporter.renderPng).mock.calls[0]![0]
+    expect(dark).toContain('#0E0F11')
+    expect(dark).not.toContain('#FFFFFF')
+
+    theme.setMode('light')
+    await wrapper.get('[data-test="export-image"]').trigger('click')
+    await flushPromises()
+    const light = vi.mocked(exporter.renderPng).mock.calls[1]![0]
+    expect(light).toContain('#FFFFFF')
+    expect(light).not.toContain('#0E0F11')
   })
 
   it('cancelar e falhar aparecem como avisos distintos', async () => {

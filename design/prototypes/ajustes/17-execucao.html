@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ajustes 17 · Execução com lista compacta — Disk Cleanup</title>
+<script>(function(){var m;try{m=localStorage.getItem('dc-theme-mode')}catch(e){}if(!m||m==='system')m=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',m)})();</script>
+<link rel="stylesheet" href="../../../apps/desktop/src/styles/app.css">
+<style>
+  /* ---------- Barra do protótipo (fora da tela do app) ---------- */
+  .proto-bar { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; padding: 10px 16px; background: var(--surface-2); border-bottom: 1px solid var(--border); }
+  .proto-group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .proto-bar button[aria-pressed="true"] { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); }
+
+  /* ---------- Execução compacta (#17) ---------- */
+  .exec-summary { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 0 12px; }
+  .exec-now { padding: 0 12px; margin: 0; }
+  .exec-scroll { max-height: 280px; overflow-y: auto; margin: 0 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+  .exec-scroll .res-list, .exec-scroll .grp-items { padding: 0 12px; }
+  .exec-more { display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 0 12px 6px; }
+</style>
+</head>
+<body>
+
+<div class="proto-bar" role="toolbar" aria-label="Controles do protótipo">
+  <span class="label-caps">Protótipo #17</span>
+  <div class="proto-group" role="group" aria-label="Tema">
+    <button type="button" class="btn" data-theme-set="light" aria-pressed="false">Claro</button>
+    <button type="button" class="btn" data-theme-set="dark" aria-pressed="false">Escuro</button>
+  </div>
+  <div class="proto-group" role="group" aria-label="Estado">
+    <button type="button" class="btn" data-state="a" aria-pressed="true">(a) Tier C em execução</button>
+    <button type="button" class="btn" data-state="b" aria-pressed="false">(b) Ver todos aberto</button>
+    <button type="button" class="btn" data-state="c" aria-pressed="false">(c) Tier C concluído</button>
+    <button type="button" class="btn" data-state="d" aria-pressed="false">(d) Tier D da vez</button>
+  </div>
+</div>
+
+<div class="layout">
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-mark"></span><div class="brand-text"><span class="brand-name">Disk Cleanup</span><span class="small muted">C:\</span></div></div>
+    <nav class="nav">
+      <a href="#" aria-current="page">Limpeza</a>
+      <a href="#">Histórico</a>
+      <a href="#">Configurações</a>
+    </nav>
+  </aside>
+
+  <main class="main">
+    <div class="container">
+      <header class="page-head">
+        <div class="titles">
+          <span class="label-caps">Limpeza · etapa 4 de 5</span>
+          <h1>Execução</h1>
+          <p class="small muted">Um tier por vez; cada tier roda uma vez por aprovação.</p>
+        </div>
+        <div class="actions">
+          <button type="button" class="btn btn-primary" id="primary">Executando tier C…</button>
+        </div>
+      </header>
+
+      <section class="card guide" aria-live="polite">
+        <div class="guide-top">
+          <div class="guide-txt">
+            <span class="label-caps" id="step"></span>
+            <h2 id="guide-title"></h2>
+            <p class="small muted" id="guide-body"></p>
+          </div>
+          <div class="guide-segs" aria-hidden="true" id="segs"></div>
+        </div>
+        <p class="small warn-line">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 16H3z" /><path d="M12 10v4M12 17h.01" /></svg>
+          Exclusões definitivas não podem ser desfeitas.
+        </p>
+      </section>
+
+      <section class="card xlist" aria-label="Tiers" id="rows"></section>
+    </div>
+  </main>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var CHECK = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>';
+  var CHEV = '<svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+
+  // Dados determinísticos: 68 itens do tier C (Regeneráveis) e 30 passos do tier D (Sistema).
+  var P = ['alem-das-sombras', 'portal-clientes', 'api-faturamento', 'site-institucional', 'app-pedidos', 'relatorios-bi', 'worker-fila', 'lib-comum', 'dashboard-vendas', 'ferramentas-cli', 'disk-cleanup-app', 'bot-atendimento', 'sistema-estoque', 'app-entregas', 'gateway-pagamento', 'painel-rh', 'scripts-backup'];
+  var A = ['node_modules', '.dart_tool', 'target', 'build'];
+  var PARTIAL = [6, 17, 28, 39];
+  var RUNNING = 44;
+  var N = 68;
+
+  function freedOf(i) { return ((i * 37) % 20) / 10 + 0.2; }
+  function estOf(i) { return freedOf(i) + 0.4; }
+  function statusOf(i) {
+    if (i === RUNNING) return 'running';
+    if (i > RUNNING) return 'queued';
+    return PARTIAL.indexOf(i) >= 0 ? 'partial' : 'ok';
+  }
+
+  var ITEMS_C = [];
+  for (var i = 0; i < N; i++) {
+    var p = P[i % 17], a = A[Math.floor(i / 17)];
+    ITEMS_C.push({ i: i, label: p + ' · ' + a, path: 'C:\\Users\\edils\\workspace\\' + p + '\\' + a, st: statusOf(i), freed: freedOf(i), est: estOf(i) });
+  }
+
+  var ITEMS_D = [];
+  for (var k = 0; k < 30; k++) {
+    var pad = (k + 1 < 10 ? '0' : '') + (k + 1);
+    var link = k >= 20;
+    ITEMS_D.push({
+      label: link ? 'Atalho quebrado ' + (k - 19) : 'Pasta vazia ' + (k + 1),
+      path: link ? 'C:\\Users\\edils\\Desktop\\atalho-' + pad + '.lnk' : 'C:\\Users\\edils\\AppData\\Local\\Temp\\dc-pasta-' + pad,
+      kind: link ? 'link' : 'pasta',
+      disp: link ? 'Lixeira' : 'Definitivo',
+      est: ((k * 11) % 10) / 100 + 0.02
+    });
+  }
+
+  var STATES = {
+    a: { phase: 'running', tierD: 'waiting', expanded: false, step: 'Passo 2 de 3', title: 'Executando tier C', body: 'Os itens aparecem um a um. Parciais ficam marcados e não interrompem o tier.', primary: 'Executando tier C…', busy: true },
+    b: { phase: 'running', tierD: 'waiting', expanded: true, step: 'Passo 2 de 3', title: 'Executando tier C', body: 'Os itens aparecem um a um. Parciais ficam marcados e não interrompem o tier.', primary: 'Executando tier C…', busy: true },
+    c: { phase: 'done', tierD: 'waiting', expanded: false, step: 'Passo 2 de 3', title: 'Tier C concluído', body: 'Próximo: tier D (Sistema). Revise os parciais antes de executar.', primary: 'Executar tier D', busy: false },
+    d: { phase: 'done', tierD: 'current', expanded: false, step: 'Passo 3 de 3', title: 'Tier D da vez', body: 'Dry-run: nada foi removido. A confirmação executa os 30 passos.', primary: 'Executar tier D', busy: false }
+  };
+
+  var cur = 'a';
+  var expanded = STATES.a.expanded;
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function gb(x, d) {
+    var s = (d === undefined ? x.toFixed(1) : x.toFixed(d)).replace('.', ',');
+    return s + ' GB';
+  }
+  function sum(list, f) {
+    var t = 0;
+    for (var j = 0; j < list.length; j++) t += f(list[j]);
+    return t;
+  }
+  function count(list, st) {
+    return list.filter(function (r) { return r.st === st; }).length;
+  }
+
+  // EXL-RN02: só os parciais, os últimos `recentOk` ok e o item rodando, na ordem original.
+  function compactRunning(rows, recentOk) {
+    var okIdx = rows.filter(function (r) { return r.st === 'ok'; }).map(function (r) { return r.i; });
+    var keep = okIdx.slice(-recentOk);
+    return rows.filter(function (r) {
+      return r.st === 'partial' || r.st === 'running' || keep.indexOf(r.i) >= 0;
+    });
+  }
+
+  function rowsFor(phase, isExpanded) {
+    var all = ITEMS_C.map(function (it) {
+      var st = phase === 'done' ? (PARTIAL.indexOf(it.i) >= 0 ? 'partial' : 'ok') : it.st;
+      return { i: it.i, label: it.label, path: it.path, st: st, freed: it.freed, est: it.est };
+    });
+    if (isExpanded) return all;
+    if (phase === 'done') return all.filter(function (r) { return r.st === 'partial'; });
+    return compactRunning(all, 5);
+  }
+
+  function cItem(r) {
+    var pill, num = '', name;
+    if (r.st === 'ok') {
+      pill = '<span class="pill ok"><span class="dot"></span>Ok</span>';
+      num = gb(r.freed);
+    } else if (r.st === 'partial') {
+      pill = '<span class="pill warn"><span class="dot"></span>Parcial</span>';
+      num = gb(r.freed);
+    } else if (r.st === 'running') {
+      pill = '<span class="pill info"><span class="dot"></span>Rodando</span>';
+    } else {
+      pill = '<span class="pill neutral"><span class="dot"></span>Na fila</span>';
+    }
+    var detail = r.st === 'partial'
+      ? '<span class="gi-path">arquivos em uso ou sem permissão</span>'
+      : '<span class="gi-path">' + esc(r.path) + '</span>';
+    name = '<span class="gi-name">' + esc(r.label) + detail + '</span>';
+    return '<li data-st="' + r.st + '">' + pill + name + '<span class="num">' + num + '</span></li>';
+  }
+
+  function dItem(s) {
+    return '<li><span class="gi-name">' + esc(s.label) + '<span class="gi-path">' + esc(s.path) + '</span></span>' +
+      '<span class="mono small muted">' + s.kind + '</span>' +
+      '<span class="small muted">' + s.disp + '</span>' +
+      '<span class="num">' + gb(s.est, 2) + '</span></li>';
+  }
+
+  function rowA() {
+    return '<div class="xrow done" data-open="false">' +
+      '<div class="xrow-head"><span class="xs ok">' + CHECK + '</span>' +
+      '<span class="tier tA"><span class="sq"></span>A · Cache</span>' +
+      '<span class="small muted">12 itens</span>' +
+      '<span class="pill ok">Concluído</span>' +
+      '<span class="num">+2,8 GB <span class="muted">/ 3,5 GB</span></span>' + CHEV + '</div>' +
+      '<div class="grp-body" inert><div><div class="xrow-inner">' +
+      '<p class="small muted">Livre antes 214,2 GB · depois 217,0 GB</p>' +
+      '</div></div></div></div>';
+  }
+
+  function rowC(phase, open) {
+    var all = rowsFor(phase, true);
+    var finishedRows = all.filter(function (r) { return r.st === 'ok' || r.st === 'partial'; });
+    var doneSum = sum(finishedRows, function (r) { return r.freed; });
+    var estSum = sum(ITEMS_C, function (it) { return it.est; });
+    var isDone = phase === 'done';
+    var running = all.filter(function (r) { return r.st === 'running'; })[0];
+
+    var head = (isDone ? '<span class="xs ok">' + CHECK + '</span>' : '<span class="xs spin-ring" aria-hidden="true"></span>') +
+      '<span class="tier tC"><span class="sq"></span>C · Regeneráveis</span>' +
+      '<span class="small muted">' + N + ' itens</span>' +
+      (isDone ? '<span class="pill ok">Concluído</span>' : '<span class="pill info">Executando</span>') +
+      '<span class="num">+' + gb(doneSum) + ' <span class="muted">/ ' + gb(estSum) + '</span></span>';
+
+    var summary = isDone
+      ? '<span class="pill ok">ok ' + count(all, 'ok') + '</span><span class="pill warn">parcial ' + count(all, 'partial') + '</span>'
+      : '<span class="pill ok">ok ' + count(all, 'ok') + '</span><span class="pill warn">parcial ' + count(all, 'partial') + '</span>' +
+        '<span class="pill neutral">na fila ' + count(all, 'queued') + '</span><span class="pill info">rodando ' + count(all, 'running') + '</span>';
+
+    var now = !isDone && running
+      ? '<p class="small exec-now"><span class="muted">Agora:</span> ' + esc(running.label) + '</p>'
+      : '';
+
+    var list = '<ul class="res-list">' + rowsFor(phase, expanded).map(cItem).join('') + '</ul>';
+    if (expanded) list = '<div class="exec-scroll">' + list + '</div>';
+
+    var more;
+    if (expanded) {
+      more = '<div class="exec-more"><button type="button" class="btn" data-act="less">Mostrar menos</button></div>';
+    } else if (isDone) {
+      more = '<div class="exec-more"><span class="small muted">' + count(all, 'ok') + ' itens ok ocultos · </span>' +
+        '<button type="button" class="btn" data-act="more">Ver todos (' + N + ')</button></div>';
+    } else {
+      more = '<div class="exec-more"><button type="button" class="btn" data-act="more">Ver todos (' + N + ')</button></div>';
+    }
+
+    return '<div class="xrow ' + (isDone ? 'done' : 'running') + '" data-open="' + open + '">' +
+      '<div class="xrow-head">' + head + CHEV + '</div>' +
+      '<div class="grp-body"' + (open ? '' : ' inert') + '><div><div class="xrow-inner">' +
+      '<div class="exec-summary">' + summary + '</div>' + now + list + more +
+      '</div></div></div></div>';
+  }
+
+  function rowD(current) {
+    var total = sum(ITEMS_D, function (s) { return s.est; });
+    if (!current) {
+      return '<div class="xrow waiting" data-open="false">' +
+        '<div class="xrow-head"><span class="xs n">3</span>' +
+        '<span class="tier tD"><span class="sq"></span>D · Sistema</span>' +
+        '<span class="small muted">30 passos</span>' +
+        '<span class="pill neutral">Aguardando</span>' + CHEV + '</div>' +
+        '<div class="grp-body" inert><div><div class="xrow-inner">' +
+        '<p class="small muted">Aguarda o tier C.</p>' +
+        '</div></div></div></div>';
+    }
+    var list = '<ul class="grp-items">' + (expanded ? '' : ITEMS_D.slice(0, 8).map(dItem).join('')) + '</ul>';
+    if (expanded) list = '<div class="exec-scroll"><ul class="grp-items">' + ITEMS_D.map(dItem).join('') + '</ul></div>';
+    var more = expanded
+      ? '<div class="exec-more"><button type="button" class="btn" data-act="less">Mostrar menos</button></div>'
+      : '<div class="exec-more"><button type="button" class="btn" data-act="more">Ver todos (30)</button></div>';
+    return '<div class="xrow current" data-open="true">' +
+      '<div class="xrow-head"><span class="xs n">3</span>' +
+      '<span class="tier tD"><span class="sq"></span>D · Sistema</span>' +
+      '<span class="small muted">30 passos</span>' +
+      '<span class="pill strong">Da vez</span>' +
+      '<span class="num muted">previsto ' + gb(total) + '</span>' + CHEV + '</div>' +
+      '<div class="grp-body"><div><div class="xrow-inner">' +
+      '<p class="small muted">Dry-run: nada foi removido. Os passos abaixo são o que a confirmação vai executar.</p>' +
+      list + more +
+      '</div></div></div></div>';
+  }
+
+  function segsHtml(st) {
+    var cClass = st.phase === 'done' ? 'done' : 'running';
+    var cFill = st.phase === 'done' ? 100 : Math.round((44 / N) * 100);
+    var dClass = st.tierD;
+    var segs = [
+      { t: 'A', cls: 'done', w: 100 },
+      { t: 'C', cls: cClass, w: cFill },
+      { t: 'D', cls: dClass, w: 0 }
+    ];
+    return segs.map(function (s) {
+      var check = s.cls === 'done' ? CHECK : '';
+      return '<div class="seg ' + s.cls + '" style="--tc: var(--t' + s.t + ')">' +
+        '<span class="seg-bar"><i style="width: ' + s.w + '%"></i></span>' +
+        '<span class="seg-lbl">' + check + s.t + '</span></div>';
+    }).join('');
+  }
+
+  function render() {
+    var st = STATES[cur];
+    document.getElementById('step').textContent = st.step;
+    document.getElementById('guide-title').textContent = st.title;
+    document.getElementById('guide-body').textContent = st.body;
+    document.getElementById('segs').innerHTML = segsHtml(st);
+
+    var primary = document.getElementById('primary');
+    primary.textContent = st.primary;
+    primary.setAttribute('aria-disabled', st.busy ? 'true' : 'false');
+
+    var rows = '' + rowA() + rowC(st.phase, cur !== 'd') + rowD(cur === 'd');
+    document.getElementById('rows').innerHTML = rows;
+
+    var btns = document.querySelectorAll('[data-state]');
+    for (var j = 0; j < btns.length; j++) {
+      btns[j].setAttribute('aria-pressed', btns[j].getAttribute('data-state') === cur ? 'true' : 'false');
+    }
+  }
+
+  function setState(key) {
+    cur = key;
+    expanded = STATES[key].expanded;
+    render();
+  }
+
+  document.querySelector('.proto-bar').addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-state]');
+    if (b) setState(b.getAttribute('data-state'));
+    var t = ev.target.closest('[data-theme-set]');
+    if (t) {
+      var mode = t.getAttribute('data-theme-set');
+      document.documentElement.setAttribute('data-theme', mode);
+      var bs = document.querySelectorAll('[data-theme-set]');
+      for (var j = 0; j < bs.length; j++) {
+        bs[j].setAttribute('aria-pressed', bs[j].getAttribute('data-theme-set') === mode ? 'true' : 'false');
+      }
+    }
+  });
+
+  document.getElementById('rows').addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-act]');
+    if (!b) return;
+    expanded = b.getAttribute('data-act') === 'more';
+    render();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

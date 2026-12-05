@@ -608,6 +608,13 @@ details[open] summary { margin-bottom: 10px; }
 .exec-item.partial .exec-st { color: var(--warn); }
 .exec-item.failed .exec-st { color: var(--err); }
 
+/* Execução compacta (#17): resumo por estado, item da vez, lista com rolagem e ver todos. */
+.exec-summary { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 0 12px; }
+.exec-now { padding: 0 12px; margin: 0; }
+.exec-scroll { max-height: 280px; overflow-y: auto; margin: 0 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.exec-scroll .res-list, .exec-scroll .grp-items { padding: 0 12px; }
+.exec-more { display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 0 12px 6px; }
+
 /* Gaveta lateral (plan.json fora do fluxo de leitura) */
 .drawer-wrap { position: fixed; inset: 0; z-index: 85; }
 .drawer-scrim { position: absolute; inset: 0; background: color-mix(in srgb, var(--bg) 50%, transparent); backdrop-filter: blur(3px); }
@@ -662,13 +669,17 @@ details[open] summary { margin-bottom: 10px; }
 .diff-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 tr.current td { background: var(--surface-2); }
 .row-actions { display: flex; justify-content: flex-end; gap: 6px; white-space: nowrap; }
+.pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.pager-ctrl { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pager-ctrl .btn { min-height: 32px; }
+.pager-ctrl .page-label { white-space: nowrap; }
 .diff-col h3 .mono { text-transform: none; letter-spacing: 0; font-weight: 400; margin-left: 6px; }
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 .kpi .link { text-decoration: underline; text-underline-offset: 2px; }
 
 /* ---------- Impressão (Exportar PDF): sempre claro, só o conteúdo ---------- */
 @media print {
-  :root, :root[data-theme="dark"] {
+  :root:not([data-theme="dark"]) {
     --bg: #FFFFFF; --surface: #FFFFFF; --surface-2: #F4F4F5; --hover: #EDEDEE;
     --border: rgba(0, 0, 0, 0.12); --border-strong: rgba(0, 0, 0, 0.2);
     --text: #0A0A0A; --muted: #5F646D; --primary: #0A0A0A; --primary-fg: #FAFAFA;
@@ -679,7 +690,8 @@ tr.current td { background: var(--surface-2); }
     color-scheme: light;
   }
   @page { margin: 14mm; }
-  body { background: #FFFFFF; }
+  body { background: var(--bg); }
+  html, body, .card, .kpi { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .sidebar, .flow, .statusbar, .page-head .actions, .no-print { display: none !important; }
   .layout { display: block; min-height: 0; padding-bottom: 0; }
   .main { padding: 0; }
