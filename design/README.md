@@ -18,6 +18,7 @@ primário monocromático, cor só para estado e categoria; Inter + JetBrains Mon
 | `prototypes/funcionalidades-v2/02-tela-final.html` | **Em revisão:** as 19 funcionalidades já encaixadas nas telas reais, sem moldura de protótipo e sem abas novas. Navega como o app (barra lateral, etapas, abas das Configurações) |
 | `prototypes/funcionalidades-v2/01-propostas.html` | Base do 02 (não é o resultado final): as 19 funcionalidades com tela da comparação com concorrentes (WizTree, TreeSize, CCleaner, BleachBit, Storage Sense, Czkawka), na tela real do 08b. Setas ← → trocam a proposta; `#n` na URL abre a proposta n; "decisão" marca as que dependem de decisão de produto |
 | `prototypes/configuracoes/01-abas.html` | **Aprovado e implementado:** Configurações em abas e histórico de versões agrupado por série (barra do protótipo: Dados › Hoje / 1 ano) |
+| `prototypes/ajustes/16-ordenacao.html` | **Em revisão (#16):** cabeçalhos das tabelas de Classificação e Histórico ordenáveis por clique (crescente, decrescente, sem ordenação) com `aria-sort`; barra com os estados da ordenação e tema claro/escuro |
 
 Abrir no navegador (funciona via `file://`, sem servidor). Dados de exemplo.
 
