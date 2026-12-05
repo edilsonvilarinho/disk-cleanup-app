@@ -15,8 +15,9 @@ const { t, err, date, systemLocale } = useI18n()
 const SIGN = { add: '+', change: '~' } as const
 /** Ajuda do padrão de profundidade: a raiz do sistema, ou a forma genérica quando ela não é conhecida. */
 const depthHint = computed(() => {
-  const root = system.info?.volumeRoot || t('survey.depthRootFallback')
-  const line = t(settings.defaultDepth === 1 ? 'survey.depthHint1' : 'survey.depthHint2', { root })
+  const root = system.info?.volumeRoot
+  const where = root ? t('survey.depthWhere', { root }) : t('survey.depthRootFallback')
+  const line = t(settings.defaultDepth === 1 ? 'survey.depthHint1' : 'survey.depthHint2', { where })
   return `${line} ${t('survey.depthHintProfile')}`
 })
 

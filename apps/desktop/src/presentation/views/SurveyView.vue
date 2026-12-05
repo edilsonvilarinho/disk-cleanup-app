@@ -31,8 +31,8 @@ const viewRoot = ref<string | null>(null)
 const systemRoot = computed(() => system.info?.volumeRoot ?? '')
 /** Ajuda da profundidade: a raiz que a varredura usa; sem raiz conhecida, a forma genérica do texto. */
 const depthHint = computed(() => {
-  const root = systemRoot.value || t('survey.depthRootFallback')
-  const line = t(depth.value === 1 ? 'survey.depthHint1' : 'survey.depthHint2', { root })
+  const where = systemRoot.value ? t('survey.depthWhere', { root: systemRoot.value }) : t('survey.depthRootFallback')
+  const line = t(depth.value === 1 ? 'survey.depthHint1' : 'survey.depthHint2', { where })
   return `${line} ${t('survey.depthHintProfile')}`
 })
 const scannedRoots = computed(() => Object.keys(survey.reports))

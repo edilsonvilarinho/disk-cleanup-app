@@ -192,10 +192,10 @@ describe('Survey', () => {
     )
   })
 
-  it('sem raiz conhecida a ajuda da profundidade usa "a raiz do volume"', async () => {
+  it('sem raiz conhecida a ajuda da profundidade usa "na raiz do volume"', async () => {
     const { wrapper } = await mountApp('/', fakeGateway({ systemInfo: vi.fn(async () => ({ ...systemInfo, volumeRoot: '' })) }))
     expect(wrapper.get('[data-test="depth-hint"]').text()).toBe(
-      'Mede cada pasta em a raiz do volume e também as subpastas de cada uma. O disco inteiro é lido nos dois casos; muda só o detalhe. A pasta do usuário é sempre detalhada.',
+      'Mede cada pasta na raiz do volume e também as subpastas de cada uma. O disco inteiro é lido nos dois casos; muda só o detalhe. A pasta do usuário é sempre detalhada.',
     )
   })
 
