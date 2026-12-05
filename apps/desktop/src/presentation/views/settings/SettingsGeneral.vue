@@ -3,14 +3,22 @@ import { computed } from 'vue'
 import type { ThemeMode } from '../../../application/settings'
 import { useBackupStore } from '../../../application/stores/backup'
 import { useSettingsStore } from '../../../application/stores/settings'
+import { useSystemStore } from '../../../application/stores/system'
 import type { LanguagePreference } from '../../../i18n/i18n'
 import AppIcon, { type IconName } from '../../components/AppIcon.vue'
 import { useI18n } from '../../i18n'
 
 const settings = useSettingsStore()
+const system = useSystemStore()
 const backup = useBackupStore()
 const { t, err, date, systemLocale } = useI18n()
 const SIGN = { add: '+', change: '~' } as const
+/** Ajuda do padrão de profundidade: a raiz do sistema, ou a forma genérica quando ela não é conhecida. */
+const depthHint = computed(() => {
+  const root = system.info?.volumeRoot || t('survey.depthRootFallback')
+  const line = t(settings.defaultDepth === 1 ? 'survey.depthHint1' : 'survey.depthHint2', { root })
+  return `${line} ${t('survey.depthHintProfile')}`
+})
 
 const systemName = computed(() => (systemLocale.value === 'pt' ? t('settings.langPt') : t('settings.langEn')))
 const THEMES: { mode: ThemeMode; icon: IconName; key: string }[] = [
@@ -65,10 +73,13 @@ function onDepth(event: Event) {
       <h2>{{ t('settings.scanGroup') }}</h2>
       <div class="set-rows">
         <div class="set-row">
-          <label class="gi-name" for="default-depth"><span>{{ t('settings.depth') }}</span></label>
-          <select id="default-depth" class="select" data-test="default-depth" :value="settings.defaultDepth" @change="onDepth">
-            <option :value="2">{{ t('survey.depth2') }}</option>
-            <option :value="1">{{ t('survey.depth1') }}</option>
+          <div class="gi-name">
+            <label for="default-depth"><span>{{ t('settings.depth') }}</span></label>
+            <p id="default-depth-hint" class="depth-hint small muted" data-test="default-depth-hint">{{ depthHint }}</p>
+          </div>
+          <select id="default-depth" class="select" data-test="default-depth" aria-describedby="default-depth-hint" :value="settings.defaultDepth" @change="onDepth">
+            <option :value="2">{{ t('survey.depth2Option') }}</option>
+            <option :value="1">{{ t('survey.depth1Option') }}</option>
           </select>
         </div>
       </div>

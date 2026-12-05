@@ -29,6 +29,12 @@ const TONE: Record<Health, string> = { healthy: 'ok', warning: 'warn', critical:
 /** Volume em exibição: o do sistema, ou outro varrido nesta sessão (só análise). */
 const viewRoot = ref<string | null>(null)
 const systemRoot = computed(() => system.info?.volumeRoot ?? '')
+/** Ajuda da profundidade: a raiz que a varredura usa; sem raiz conhecida, a forma genérica do texto. */
+const depthHint = computed(() => {
+  const root = systemRoot.value || t('survey.depthRootFallback')
+  const line = t(depth.value === 1 ? 'survey.depthHint1' : 'survey.depthHint2', { root })
+  return `${line} ${t('survey.depthHintProfile')}`
+})
 const scannedRoots = computed(() => Object.keys(survey.reports))
 const report = computed(() => (viewRoot.value && survey.reports[viewRoot.value]) || survey.report)
 const analysisOnly = computed(() => !!viewRoot.value && viewRoot.value !== systemRoot.value && !!survey.reports[viewRoot.value])
@@ -153,12 +159,15 @@ function start() {
       <h1>{{ t('survey.title') }}</h1>
     </div>
     <div class="actions">
-      <label class="field muted" for="depth">{{ t('survey.depth') }}
-        <select id="depth" v-model.number="depth" class="select" data-test="depth">
-          <option :value="2">{{ t('survey.depth2') }}</option>
-          <option :value="1">{{ t('survey.depth1') }}</option>
-        </select>
-      </label>
+      <div class="depth-field">
+        <label class="field muted" for="depth">{{ t('survey.depth') }}
+          <select id="depth" v-model.number="depth" class="select" data-test="depth" aria-describedby="depth-hint">
+            <option :value="2">{{ t('survey.depth2Option') }}</option>
+            <option :value="1">{{ t('survey.depth1Option') }}</option>
+          </select>
+        </label>
+        <p id="depth-hint" class="depth-hint small muted" data-test="depth-hint">{{ depthHint }}</p>
+      </div>
       <button v-if="report" type="button" class="btn" data-test="export-survey" :disabled="survey.status === 'running'" @click="openExport">
         <AppIcon name="download" :size="15" />{{ t('survey.export.open') }}
       </button>
