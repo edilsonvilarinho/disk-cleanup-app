@@ -1594,6 +1594,27 @@ describe('Exportação do relatório', () => {
     expect(wrapper.get('[data-test="export-saved"]').text()).toContain('C:\\Users\\u\\r.png')
   })
 
+  it('imagem segue o tema ativo no clique: escuro no modo sistema e claro após trocar', async () => {
+    const exporter = fakeExporter()
+    const { wrapper, theme } = await mountApp('/relatorio', fakeGateway(), { exporter })
+    await flushPromises()
+
+    // Modo sistema com preferência escura (prefersDark = () => true) resolve para o tema escuro.
+    theme.setMode('system')
+    await wrapper.get('[data-test="export-image"]').trigger('click')
+    await flushPromises()
+    const dark = vi.mocked(exporter.renderPng).mock.calls[0]![0]
+    expect(dark).toContain('#0E0F11')
+    expect(dark).not.toContain('#FFFFFF')
+
+    theme.setMode('light')
+    await wrapper.get('[data-test="export-image"]').trigger('click')
+    await flushPromises()
+    const light = vi.mocked(exporter.renderPng).mock.calls[1]![0]
+    expect(light).toContain('#FFFFFF')
+    expect(light).not.toContain('#0E0F11')
+  })
+
   it('cancelar e falhar aparecem como avisos distintos', async () => {
     const cancelled = await mountApp('/relatorio', fakeGateway(), { exporter: fakeExporter({ savePng: vi.fn(async () => null) }) })
     await flushPromises()

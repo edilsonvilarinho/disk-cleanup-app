@@ -12,12 +12,14 @@ import { reportMarkdown } from '../../domain/report'
 import { reportCardFileName, reportCardSvg } from '../../domain/reportCard'
 import TierBadge from '../components/TierBadge.vue'
 import { useI18n } from '../i18n'
+import { useTheme } from '../theme'
 
 const store = useReportStore()
 const exporter = useExportStore()
 const system = useSystemStore()
 const update = useUpdateStore()
 const router = useRouter()
+const theme = useTheme()
 const { t, txt, err, gb, pct, signedGb, locale } = useI18n()
 const copyStatus = ref('')
 onMounted(() => store.load())
@@ -55,6 +57,7 @@ function saveImage() {
     generatedAt: now,
     volumeRoot: system.info?.volumeRoot ?? '',
     version: update.version,
+    theme: theme.current.value,
   })
   void exporter.savePng({ ...card, fileName: reportCardFileName(t('reportCard.fileName'), now) })
 }

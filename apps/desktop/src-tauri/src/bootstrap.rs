@@ -648,6 +648,10 @@ fn install_update(app: AppHandle, state: State<'_, PendingUpdate>) -> Result<(),
 
 pub fn run(context: tauri::Context<tauri::Wry>) {
     tauri::Builder::default()
+        // Segunda execução foca a janela existente; o plugin precisa ser o primeiro.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            show_main(app);
+        }))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
