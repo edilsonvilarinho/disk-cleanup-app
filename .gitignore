@@ -9,6 +9,9 @@ apps/desktop/coverage/
 # Tauri (gerado no build)
 apps/desktop/src-tauri/gen/
 
+# Worktrees dos agentes (skill disk-cleanup-module)
+.claude/worktrees/
+
 # Saídas locais
 out/
 *.log
