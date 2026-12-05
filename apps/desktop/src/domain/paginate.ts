@@ -18,10 +18,10 @@ export interface Page<T> {
 export function paginate<T>(rows: readonly T[], page: number, size: number): Page<T> {
   const total = rows.length
   const pages = Math.max(1, Math.ceil(total / size))
-  const atual = Math.min(Math.max(1, page), pages)
-  const inicio = (atual - 1) * size
-  const items = rows.slice(inicio, inicio + size)
+  const current = Math.min(Math.max(1, page), pages)
+  const start = (current - 1) * size
+  const items = rows.slice(start, start + size)
 
-  if (total === 0) return { items, page: atual, pages, from: 0, to: 0, total }
-  return { items, page: atual, pages, from: inicio + 1, to: inicio + items.length, total }
+  if (total === 0) return { items, page: current, pages, from: 0, to: 0, total }
+  return { items, page: current, pages, from: start + 1, to: start + items.length, total }
 }
