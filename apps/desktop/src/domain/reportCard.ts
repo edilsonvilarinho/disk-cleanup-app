@@ -56,8 +56,8 @@ export interface ReportCardInput {
   generatedAt: Date
   volumeRoot: string
   version: string | null
-  /** Omitido: tema claro (a view ainda não passa o tema ativo; micro I03). */
-  theme?: CardTheme
+  /** Tema ativo no momento da exportação; define a paleta do cartão. */
+  theme: CardTheme
 }
 
 export interface ReportCard {
@@ -101,7 +101,7 @@ function text(p: Palette, x: number, y: number, value: string, o: TextOpts): str
 
 export function reportCardSvg(input: ReportCardInput): ReportCard {
   const { report, t, locale } = input
-  const p = PALETTES[input.theme ?? 'light']
+  const p = PALETTES[input.theme]
   const intl = locale === 'pt' ? 'pt-BR' : 'en-US'
   const gb = (b: number) => formatGb(b, 1, intl)
   const out: string[] = []
