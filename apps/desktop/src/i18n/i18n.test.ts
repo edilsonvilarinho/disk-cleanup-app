@@ -70,3 +70,40 @@ describe('erros', () => {
     expect(translateError(pt, { message: 'sem IPC' })).toBe('sem IPC')
   })
 })
+
+describe('profundidade explicada', () => {
+  it('rótulos das opções de profundidade saem em pt e en', () => {
+    expect(translate(pt, 'survey.depth1Option')).toBe('1 nível · pastas da raiz')
+    expect(translate(en, 'survey.depth1Option')).toBe('1 level · root folders')
+    expect(translate(pt, 'survey.depth2Option')).toBe('2 níveis · raiz e subpastas')
+    expect(translate(en, 'survey.depth2Option')).toBe('2 levels · root and subfolders')
+  })
+
+  it('ajuda de 2 níveis interpola a raiz como texto em pt e en', () => {
+    expect(translate(pt, 'survey.depthHint2', { root: 'C:\\' })).toBe('Mede cada pasta em C:\\ e também as subpastas de cada uma.')
+    expect(translate(en, 'survey.depthHint2', { root: 'C:\\' })).toBe("Measures each folder under C:\\ and also each one's subfolders.")
+  })
+
+  it('ajuda de 1 nível interpola a raiz como texto em pt e en', () => {
+    expect(translate(pt, 'survey.depthHint1', { root: 'C:\\' })).toBe('Mede cada pasta direto em C:\\.')
+    expect(translate(en, 'survey.depthHint1', { root: 'C:\\' })).toBe('Measures each folder directly under C:\\.')
+  })
+
+  it('texto do perfil e fallback da raiz saem em pt e en', () => {
+    expect(translate(pt, 'survey.depthHintProfile')).toBe(
+      'O disco inteiro é lido nos dois casos; muda só o detalhe. A pasta do usuário é sempre detalhada.',
+    )
+    expect(translate(en, 'survey.depthHintProfile')).toBe(
+      'The whole disk is read either way; only the detail changes. Your user folder is always detailed.',
+    )
+    expect(translate(pt, 'survey.depthRootFallback')).toBe('a raiz do volume')
+    expect(translate(en, 'survey.depthRootFallback')).toBe('the volume root')
+  })
+
+  it('rótulos curtos depth1/depth2 continuam para o Histórico', () => {
+    expect(translate(pt, 'survey.depth1')).toBe('1 nível')
+    expect(translate(en, 'survey.depth1')).toBe('1 level')
+    expect(translate(pt, 'survey.depth2')).toBe('2 níveis')
+    expect(translate(en, 'survey.depth2')).toBe('2 levels')
+  })
+})
