@@ -1914,6 +1914,32 @@ describe('Histórico', () => {
     expect(wrapper.get('[data-test="history-next"]').text()).toBe('Next')
   })
 
+  it('ordena antes de paginar: volta à página 1 com as 10 de maior Usado entre as 25 (ORD-CA08)', async () => {
+    // Usado em GB de 25 varreduras, da mais antiga para a mais recente: distinto e fora de ordem na data.
+    const usedGb = [12, 3, 25, 7, 18, 1, 22, 9, 16, 5, 24, 11, 2, 20, 14, 8, 23, 4, 17, 10, 21, 6, 15, 13, 19]
+    const base = { volumeRoot: 'C:\\', profilePath: null, depth: 2 as const }
+    const rows25: ScanSnapshot[] = usedGb.map((gb, i) => ({
+      ...toSnapshot(survey, { ...base, id: `u${i}`, at: new Date(Date.UTC(2026, 9, 1) + i * 86_400_000) }),
+      usedBytes: gb * GIB,
+      files: i + 1,
+    }))
+    const { wrapper } = await mountApp('/historico', fakeGateway(), { history: memoryHistoryStorage(rows25) })
+    await flushPromises()
+    // Coluna 5 = arquivos: identifica a varredura de cada linha.
+    const files = () => wrapper.findAll('[data-test="history-row"]').map((r) => r.findAll('td')[5]!.text())
+    const page = () => wrapper.get('[data-test="history-page"]').text()
+
+    await wrapper.get('[data-test="history-next"]').trigger('click')
+    expect(page()).toBe('Página 2 de 3')
+
+    await wrapper.get('[data-test="sort-used"] button').trigger('click')
+    expect(page()).toBe('Página 1 de 3')
+    expect(wrapper.get('[data-test="sort-used"]').attributes('aria-sort')).toBe('descending')
+    // Usado 25, 24, ..., 16 GB: varreduras 3, 11, 17, 7, 21, 14, 25, 5, 19, 9.
+    expect(files()).toEqual(['3', '11', '17', '7', '21', '14', '25', '5', '19', '9'])
+    expect(wrapper.findAll('[data-test="history-row"]')[0]!.findAll('td')[2]!.text()).toBe('25,0')
+  })
+
   it('detalhe sem perfil avisa em vez de lista vazia', async () => {
     const [a] = seeded()
     const solo = { ...a!, profilePath: null, profile: [] }
