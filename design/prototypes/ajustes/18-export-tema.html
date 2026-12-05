@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ajustes 18 · Export no tema ativo — Disk Cleanup</title>
+<link rel="stylesheet" href="../../../apps/desktop/src/styles/app.css">
+<style>
+  /* Protótipo: CSS só com var(--...) de app.css. As cores do cartão ficam nos atributos fill/stroke do SVG. */
+  .proto-bar { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; padding: 10px 32px; background: var(--surface-2); border-bottom: 1px solid var(--border); }
+  .proto-bar .group { display: flex; align-items: center; gap: 10px; }
+  .proto-bar .tabs { align-self: auto; }
+  .tab[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: inset 0 0 0 1px var(--border-strong); }
+  .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+  .cards[data-view="light"], .cards[data-view="dark"] { grid-template-columns: minmax(0, 720px); }
+  .cards[data-view="light"] .art-dark, .cards[data-view="dark"] .art-light { display: none; }
+  .art { margin: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .proto-title { margin: 0; font-size: 22px; font-weight: 600; }
+  .proto-h2 { margin: 0; }
+  .art-frame { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+  .art-frame svg { display: block; width: 100%; height: auto; }
+  .split { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 32px; align-items: start; }
+  .a4 { width: 100%; aspect-ratio: 210 / 297; background: var(--bg); border: 1px solid var(--border-strong); border-radius: 6px; padding: 18px; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+  .a4-title { margin: 4px 0 0; font-size: 16px; font-weight: 600; }
+  .a4 .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .a4 .kpi { padding: 9px; gap: 2px; border-radius: 8px; }
+  .a4 .kpi .value { font-size: 14px; }
+  .a4 .card { padding: 10px 12px; gap: 6px; border-radius: 8px; }
+  .a4 .card-head { font-size: 12px; }
+  .a4-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 11px; }
+  .a4 .num { font-size: 11px; }
+  .a4 .pill { font-size: 10px; min-height: 18px; padding: 0 6px; }
+  .a4 .sq { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
+  .a4 .foot { margin-top: auto; }
+  .note { display: flex; flex-direction: column; gap: 10px; }
+  .note p { margin: 0; }
+  @media (max-width: 1100px) {
+    .cards { grid-template-columns: minmax(0, 1fr); }
+    .split { grid-template-columns: minmax(0, 1fr); }
+  }
+</style>
+</head>
+<body>
+<header class="proto-bar" aria-label="Controles do protótipo">
+  <div class="group" role="group" aria-label="Tema da página">
+    <span class="label-caps">Tema da página</span>
+    <div class="tabs">
+      <button class="tab" type="button" data-theme-set="light" aria-pressed="false">Claro</button>
+      <button class="tab" type="button" data-theme-set="dark" aria-pressed="true">Escuro</button>
+    </div>
+  </div>
+  <div class="group" role="group" aria-label="Cartão exibido">
+    <span class="label-caps">Cartão</span>
+    <div class="tabs">
+      <button class="tab" type="button" data-card-view="both" aria-pressed="true">Lado a lado</button>
+      <button class="tab" type="button" data-card-view="light" aria-pressed="false">Claro</button>
+      <button class="tab" type="button" data-card-view="dark" aria-pressed="false">Escuro</button>
+    </div>
+  </div>
+</header>
+
+<main class="main">
+<div class="container">
+  <div class="page-head">
+    <div class="titles">
+      <span class="label-caps">Ajustes · #18 · EXT-CA01 e EXT-CA04</span>
+      <h1 class="proto-title">Export no tema ativo</h1>
+      <span class="small muted">Protótipo de revisão. Cartão PNG (1200 px, em escala reduzida) e página A4 do PDF.</span>
+    </div>
+  </div>
+
+  <section class="card" aria-labelledby="t-cartao">
+    <div class="card-head">
+      <h2 id="t-cartao" class="label-caps proto-h2">Cartão-resumo (PNG) nas duas paletas</h2>
+      <span class="small muted">Mesmo layout de reportCard.ts; só a paleta muda.</span>
+    </div>
+    <div class="cards" id="cards" data-view="both">
+      <figure class="art art-light">
+        <div class="art-frame"><svg xmlns="http://www.w3.org/2000/svg" width="1200" height="840" viewBox="0 0 1200 840" role="img" aria-label="Cartão-resumo do relatório"><rect width="100%" height="100%" fill="#FFFFFF"/><text x="56" y="70" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#5F646D" font-weight="600" letter-spacing="1.2">DISK CLEANUP · RELATÓRIO</text><text x="56" y="120" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="36" fill="#0A0A0A" font-weight="700">Relatório da limpeza</text><text x="56" y="154" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="18" fill="#5F646D">C:\ · 05/12/2026 10:42</text><rect x="56" y="182" width="260" height="132" rx="12" fill="#FFFFFF" stroke="#E4E4E7"/><text x="76" y="216" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="16" fill="#5F646D">Liberado</text><text x="76" y="262" font-family="'Cascadia Mono', Consolas, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace" font-size="34" fill="#0A0A0A" font-weight="600">+79,5 GB</text><text x="76" y="294" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#5F646D">previsto 83,4 GB</text><rect x="332" y="182" width="260" height="132" rx="12" fill="#FFFFFF" stroke="#E4E4E7"/><text x="352" y="216" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="16" fill="#5F646D">Livre</text><text x="352" y="262" font-family="'Cascadia Mono', Consolas, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace" font-size="34" fill="#0A0A0A" font-weight="600">293,7 GB</text><text x="352" y="294" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#5F646D">antes 214,2 GB</text><rect x="608" y="182" width="260" height="132" rx="12" fill="#FFFFFF" stroke="#E4E4E7"/><text x="628" y="216" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="16" fill="#5F646D">Ocupação</text><text x="628" y="262" font-family="'Cascadia Mono', Consolas, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace" font-size="34" fill="#0A0A0A" font-weight="600">69,2%</text><text x="628" y="294" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#5F646D">antes 77,5%</text><rect x="884" y="182" width="260" height="132" rx="12" fill="#FFFFFF" stroke="#E4E4E7"/><text x="904" y="216" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="16" fill="#5F646D">Pendências</text><text x="904" y="262" font-family="'Cascadia Mono', Consolas, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace" font-size="34" fill="#0A0A0A" font-weight="600">9</text><text x="904" y="294" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#5F646D">31 itens executados</text><text x="56" y="374" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="20" fill="#0A0A0A" font-weight="600">Liberado por tier</text><text x="1144" y="374" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#5F646D" text-anchor="end">medido × previsto</text><rect x="56" y="400" width="14" height="14" rx="3" fill="#0D9488"/><text x="80" y="413" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="17" fill="#0A0A0A" font-weight="600">A · Cache</text><rect x="316" y="401" width="588" height="12" rx="4" fill="#ECECEE"/><rect x="316" y="401" width="21.1" height="12" rx="4" fill="#0D9488"/><text x="1144" y="413" font-family="'Cascadia Mono', Consolas, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace" font-size="16" fill="#0A0A0A" text-anchor="end">+2,8 GB / 3,5 GB</text><rect x="56" y="436" width="14" height="14" rx="3" fill="#B45309"/><text x="80" y="449" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="17" fill="#0A0A0A" font-weight="600">C · Regeneráveis</text><rect x="316" y="437" width="588" height="12" rx="4" fill="#ECECEE"/><rect x="316" y="437" width="570.7" height="12" rx="4" fill="#B45309"/><text x="1144" y="449" font-family="'Cascadia Mono', Consolas, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace" font-size="16" fill="#0A0A0A" text-anchor="end">+75,7 GB / 78,0 GB</text><rect x="56" y="472" width="14" height="14" rx="3" fill="#DB2777"/><text x="80" y="485" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="17" fill="#0A0A0A" font-weight="600">D · Sistema</text><rect x="316" y="473" width="588" height="12" rx="4" fill="#ECECEE"/><rect x="316" y="473" width="8.3" height="12" rx="4" fill="#DB2777"/><text x="1144" y="485" font-family="'Cascadia Mono', Consolas, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace" font-size="16" fill="#0A0A0A" text-anchor="end">+1,1 GB / 1,9 GB</text><text x="56" y="546" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="20" fill="#0A0A0A" font-weight="600">Pendências</text><circle cx="61" cy="579" r="4" fill="#5F646D"/><text x="76" y="585" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="16" fill="#0A0A0A">Dart/Flutter pub cache</text><text x="1144" y="585" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="15" fill="#5F646D" text-anchor="end">parcial</text><circle cx="61" cy="609" r="4" fill="#5F646D"/><text x="76" y="615" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="16" fill="#0A0A0A">Gradle caches</text><text x="1144" y="615" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="15" fill="#5F646D" text-anchor="end">pulado</text><circle cx="61" cy="639" r="4" fill="#5F646D"/><text x="76" y="645" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="16" fill="#0A0A0A">NVIDIA NGX</text><text x="1144" y="645" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="15" fill="#5F646D" text-anchor="end">erro</text><circle cx="61" cy="669" r="4" fill="#5F646D"/><text x="76" y="675" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="16" fill="#0A0A0A">Maven</text><text x="1144" y="675" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="15" fill="#5F646D" text-anchor="end">pulado</text><circle cx="61" cy="699" r="4" fill="#5F646D"/><text x="76" y="705" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="16" fill="#0A0A0A">NVIDIA App UpdateFramework</text><text x="1144" y="705" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="15" fill="#5F646D" text-anchor="end">erro</text><text x="76" y="735" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="15" fill="#5F646D">+4 pendências — detalhes no PDF ou no Markdown</text><line x1="56" x2="1144" y1="770" y2="770" stroke="#E4E4E7"/><text x="56" y="800" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#5F646D">Gerado pelo Disk Cleanup v0.1.0-beta.9</text></svg></div>
+        <figcaption class="small muted">Tema claro: paleta LIGHT, igual à de hoje (EXT-CA02).</figcaption>
+      </figure>
+      <figure class="art art-dark">
+        <div class="art-frame"><svg xmlns="http://www.w3.org/2000/svg" width="1200" height="840" viewBox="0 0 1200 840" role="img" aria-label="Cartão-resumo do relatório"><rect width="100%" height="100%" fill="#0E0F11"/><text x="56" y="70" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#8A8F98" font-weight="600" letter-spacing="1.2">DISK CLEANUP · RELATÓRIO</text><text x="56" y="120" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="36" fill="#F7F8F8" font-weight="700">Relatório da limpeza</text><text x="56" y="154" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="18" fill="#8A8F98">C:\ · 05/12/2026 10:42</text><rect x="56" y="182" width="260" height="132" rx="12" fill="#0E0F11" stroke="#212224"/><text x="76" y="216" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="16" fill="#8A8F98">Liberado</text><text x="76" y="262" font-family="'Cascadia Mono', Consolas, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace" font-size="34" fill="#F7F8F8" font-weight="600">+79,5 GB</text><text x="76" y="294" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#8A8F98">previsto 83,4 GB</text><rect x="332" y="182" width="260" height="132" rx="12" fill="#0E0F11" stroke="#212224"/><text x="352" y="216" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="16" fill="#8A8F98">Livre</text><text x="352" y="262" font-family="'Cascadia Mono', Consolas, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace" font-size="34" fill="#F7F8F8" font-weight="600">293,7 GB</text><text x="352" y="294" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#8A8F98">antes 214,2 GB</text><rect x="608" y="182" width="260" height="132" rx="12" fill="#0E0F11" stroke="#212224"/><text x="628" y="216" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="16" fill="#8A8F98">Ocupação</text><text x="628" y="262" font-family="'Cascadia Mono', Consolas, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace" font-size="34" fill="#F7F8F8" font-weight="600">69,2%</text><text x="628" y="294" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#8A8F98">antes 77,5%</text><rect x="884" y="182" width="260" height="132" rx="12" fill="#0E0F11" stroke="#212224"/><text x="904" y="216" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="16" fill="#8A8F98">Pendências</text><text x="904" y="262" font-family="'Cascadia Mono', Consolas, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace" font-size="34" fill="#F7F8F8" font-weight="600">9</text><text x="904" y="294" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#8A8F98">31 itens executados</text><text x="56" y="374" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="20" fill="#F7F8F8" font-weight="600">Liberado por tier</text><text x="1144" y="374" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#8A8F98" text-anchor="end">medido × previsto</text><rect x="56" y="400" width="14" height="14" rx="3" fill="#14A89A"/><text x="80" y="413" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="17" fill="#F7F8F8" font-weight="600">A · Cache</text><rect x="316" y="401" width="588" height="12" rx="4" fill="#1A1B1E"/><rect x="316" y="401" width="21.1" height="12" rx="4" fill="#14A89A"/><text x="1144" y="413" font-family="'Cascadia Mono', Consolas, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace" font-size="16" fill="#F7F8F8" text-anchor="end">+2,8 GB / 3,5 GB</text><rect x="56" y="436" width="14" height="14" rx="3" fill="#C98008"/><text x="80" y="449" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="17" fill="#F7F8F8" font-weight="600">C · Regeneráveis</text><rect x="316" y="437" width="588" height="12" rx="4" fill="#1A1B1E"/><rect x="316" y="437" width="570.7" height="12" rx="4" fill="#C98008"/><text x="1144" y="449" font-family="'Cascadia Mono', Consolas, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace" font-size="16" fill="#F7F8F8" text-anchor="end">+75,7 GB / 78,0 GB</text><rect x="56" y="472" width="14" height="14" rx="3" fill="#E0559A"/><text x="80" y="485" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="17" fill="#F7F8F8" font-weight="600">D · Sistema</text><rect x="316" y="473" width="588" height="12" rx="4" fill="#1A1B1E"/><rect x="316" y="473" width="8.3" height="12" rx="4" fill="#E0559A"/><text x="1144" y="485" font-family="'Cascadia Mono', Consolas, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace" font-size="16" fill="#F7F8F8" text-anchor="end">+1,1 GB / 1,9 GB</text><text x="56" y="546" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="20" fill="#F7F8F8" font-weight="600">Pendências</text><circle cx="61" cy="579" r="4" fill="#8A8F98"/><text x="76" y="585" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="16" fill="#F7F8F8">Dart/Flutter pub cache</text><text x="1144" y="585" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="15" fill="#8A8F98" text-anchor="end">parcial</text><circle cx="61" cy="609" r="4" fill="#8A8F98"/><text x="76" y="615" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="16" fill="#F7F8F8">Gradle caches</text><text x="1144" y="615" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="15" fill="#8A8F98" text-anchor="end">pulado</text><circle cx="61" cy="639" r="4" fill="#8A8F98"/><text x="76" y="645" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="16" fill="#F7F8F8">NVIDIA NGX</text><text x="1144" y="645" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="15" fill="#8A8F98" text-anchor="end">erro</text><circle cx="61" cy="669" r="4" fill="#8A8F98"/><text x="76" y="675" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="16" fill="#F7F8F8">Maven</text><text x="1144" y="675" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="15" fill="#8A8F98" text-anchor="end">pulado</text><circle cx="61" cy="699" r="4" fill="#8A8F98"/><text x="76" y="705" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="16" fill="#F7F8F8">NVIDIA App UpdateFramework</text><text x="1144" y="705" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="15" fill="#8A8F98" text-anchor="end">erro</text><text x="76" y="735" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="15" fill="#8A8F98">+4 pendências — detalhes no PDF ou no Markdown</text><line x1="56" x2="1144" y1="770" y2="770" stroke="#212224"/><text x="56" y="800" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#8A8F98">Gerado pelo Disk Cleanup v0.1.0-beta.9</text></svg></div>
+        <figcaption class="small muted">Tema escuro: paleta DARK, sem cores do tema claro (EXT-CA01).</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="t-pdf">
+    <div class="card-head">
+      <h2 id="t-pdf" class="label-caps proto-h2">Página A4 do PDF no tema escuro</h2>
+      <span class="small muted">Relatório com o app no tema escuro (EXT-CA04).</span>
+    </div>
+    <div class="split">
+      <div class="a4" aria-label="Miniatura da página A4 do PDF">
+        <span class="label-caps">Disk Cleanup · relatório</span>
+        <h3 class="a4-title">Relatório da limpeza</h3>
+        <span class="small muted num">C:\ · 05/12/2026 10:42</span>
+        <div class="kpis">
+        <div class="kpi"><span class="label-caps">Liberado</span><span class="value num">+79,5 GB</span><span class="small muted">previsto 83,4 GB</span></div>
+        <div class="kpi"><span class="label-caps">Livre</span><span class="value num">293,7 GB</span><span class="small muted">antes 214,2 GB</span></div>
+        <div class="kpi"><span class="label-caps">Ocupação</span><span class="value num">69,2%</span><span class="small muted">antes 77,5%</span></div>
+        <div class="kpi"><span class="label-caps">Pendências</span><span class="value num">9</span><span class="small muted">31 itens executados</span></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><strong>Liberado por tier</strong><span class="small muted">medido × previsto</span></div>
+          <div class="a4-row"><span><span class="sq tA"></span>A · Cache</span><span class="num">+2,8 GB / 3,5 GB</span></div>
+      <div class="a4-row"><span><span class="sq tC"></span>C · Regeneráveis</span><span class="num">+75,7 GB / 78,0 GB</span></div>
+      <div class="a4-row"><span><span class="sq tD"></span>D · Sistema</span><span class="num">+1,1 GB / 1,9 GB</span></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><strong>Pendências</strong></div>
+          <div class="a4-row"><span>Dart/Flutter pub cache</span><span class="pill warn">parcial</span></div>
+      <div class="a4-row"><span>Gradle caches</span><span class="pill neutral">pulado</span></div>
+      <div class="a4-row"><span>NVIDIA NGX</span><span class="pill err">erro</span></div>
+      <div class="a4-row"><span>Maven</span><span class="pill neutral">pulado</span></div>
+      <div class="a4-row"><span>NVIDIA App UpdateFramework</span><span class="pill err">erro</span></div>
+          <span class="small muted">+4 pendências — detalhes no PDF ou no Markdown</span>
+        </div>
+        <span class="small muted foot">Gerado pelo Disk Cleanup v0.1.0-beta.9</span>
+      </div>
+      <div class="note">
+        <p>O fundo da página usa <span class="num">var(--bg)</span> e os cartões usam <span class="num">var(--surface)</span>, os mesmos tokens da tela.</p>
+        <p class="small muted">No PDF, a folha <span class="num">@media print</span> precisa manter os tokens escuros e aplicar <span class="num">print-color-adjust: exact</span> em html, body e superfícies, para o fundo escuro sair impresso (EXT-RN04).</p>
+        <p class="small muted">Os tiers mantêm a cor junto do rótulo e do valor: a cor nunca aparece sozinha.</p>
+      </div>
+    </div>
+  </section>
+</div>
+</main>
+
+<script>
+(function () {
+  var root = document.documentElement;
+  var cards = document.getElementById('cards');
+  function press(btn) {
+    var group = btn.parentNode.querySelectorAll('button');
+    for (var i = 0; i < group.length; i++) group[i].setAttribute('aria-pressed', group[i] === btn ? 'true' : 'false');
+  }
+  document.querySelectorAll('[data-theme-set]').forEach(function (b) {
+    b.addEventListener('click', function () { root.setAttribute('data-theme', b.getAttribute('data-theme-set')); press(b); });
+  });
+  document.querySelectorAll('[data-card-view]').forEach(function (b) {
+    b.addEventListener('click', function () { cards.setAttribute('data-view', b.getAttribute('data-card-view')); press(b); });
+  });
+})();
+</script>
+</body>
+</html>
