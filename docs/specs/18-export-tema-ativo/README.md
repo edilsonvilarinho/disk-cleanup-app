@@ -48,9 +48,9 @@ Paleta `DARK` (de `:root[data-theme="dark"]` em `app.css`; borda opaca equivalen
 
 ## Critérios de aceite
 
-- [ ] **EXT-CA01** — Dado `theme: 'dark'`, quando o cartão é gerado, então o SVG contém `#0E0F11`, `#F7F8F8` e as cores de tier escuras e não contém `#FFFFFF` nem `#0A0A0A`.
-- [ ] **EXT-CA02** — Dado `theme: 'light'`, quando o cartão é gerado, então o SVG é o de hoje (cores claras).
-- [ ] **EXT-CA03** — Dado o app no tema escuro, quando o usuário clica em Salvar PNG, então o exporter recebe o SVG escuro; trocando para claro e salvando de novo, recebe o claro.
+- [x] **EXT-CA01** — Dado `theme: 'dark'`, quando o cartão é gerado, então o SVG contém `#0E0F11`, `#F7F8F8` e as cores de tier escuras e não contém `#FFFFFF` nem `#0A0A0A`.
+- [x] **EXT-CA02** — Dado `theme: 'light'`, quando o cartão é gerado, então o SVG é o de hoje (cores claras).
+- [x] **EXT-CA03** — Dado o app no tema escuro, quando o usuário clica em Salvar PNG, então o exporter recebe o SVG escuro; trocando para claro e salvando de novo, recebe o claro.
 - [ ] **EXT-CA04** — Dado o tema escuro, quando o usuário exporta PDF, então o PDF sai com fundo escuro (verificação manual no pacote do CI: `@media print` não é exercitado pelo jsdom).
 
 ## Invariantes de segurança tocadas
@@ -61,3 +61,10 @@ Nenhuma. CSP sem domínio externo continua; o SVG não recebe texto sem `escapeX
 
 | Critério | Teste | Commit |
 |---|---|---|
+| EXT-CA01 | `apps/desktop/src/domain/reportCard.test.ts:59`, `:72` | c5545e7 |
+| EXT-CA02 | `apps/desktop/src/domain/reportCard.test.ts:66`, `:72` | c5545e7 |
+| EXT-RN02 | `apps/desktop/src/domain/reportCard.test.ts:79` | c5545e7 |
+| EXT-CA03 | `apps/desktop/src/presentation/app.test.ts:1516` | f984294 |
+| EXT-CB01 | `apps/desktop/src/presentation/app.test.ts:1516` (modo `system` com SO escuro) | f984294 |
+| EXT-CB02 | `apps/desktop/src/presentation/app.test.ts:1516` (troca para claro e exporta de novo) | f984294 |
+| EXT-CA04 | sem teste automatizado: o jsdom não aplica `@media print`. Regra em `apps/desktop/src/styles/app.css:676`; verificar à mão no pacote do CI (PDF no tema escuro) | f984294 |
