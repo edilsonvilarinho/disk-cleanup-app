@@ -781,6 +781,10 @@ tr.current td { background: var(--surface-2); }
 .set-row > .gi-name > :first-child { font-weight: 600; }
 .set-row .small { line-height: 1.45; }
 .set-row .select { min-width: 150px; }
+.depth-field { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; max-width: 360px; }
+.depth-field .field { flex-wrap: wrap; }
+.depth-hint { margin: 0; line-height: 1.45; }
+.set-row .gi-name .depth-hint { margin-top: 2px; }
 /* Interruptor: checkbox nativo invisível por cima do trilho (teclado e leitor de tela intactos). */
 .switch { position: relative; width: 34px; height: 20px; flex: none; }
 .switch input { position: absolute; inset: 0; opacity: 0; margin: 0; width: 100%; height: 100%; cursor: pointer; }

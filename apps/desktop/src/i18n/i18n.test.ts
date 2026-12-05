@@ -70,3 +70,56 @@ describe('erros', () => {
     expect(translateError(pt, { message: 'sem IPC' })).toBe('sem IPC')
   })
 })
+
+describe('profundidade explicada', () => {
+  it('rótulos das opções de profundidade saem em pt e en', () => {
+    expect(translate(pt, 'survey.depth1Option')).toBe('1 nível · pastas da raiz')
+    expect(translate(en, 'survey.depth1Option')).toBe('1 level · root folders')
+    expect(translate(pt, 'survey.depth2Option')).toBe('2 níveis · raiz e subpastas')
+    expect(translate(en, 'survey.depth2Option')).toBe('2 levels · root and subfolders')
+  })
+
+  it('ajuda de 2 níveis interpola o trecho {where} como texto em pt e en', () => {
+    expect(translate(pt, 'survey.depthHint2', { where: 'em C:\\' })).toBe('Mede cada pasta em C:\\ e também as subpastas de cada uma.')
+    expect(translate(en, 'survey.depthHint2', { where: 'under C:\\' })).toBe("Measures each folder under C:\\ and also each one's subfolders.")
+  })
+
+  it('ajuda de 1 nível interpola o trecho {where} como texto em pt e en', () => {
+    expect(translate(pt, 'survey.depthHint1', { where: 'em C:\\' })).toBe('Mede cada pasta direto em C:\\.')
+    expect(translate(en, 'survey.depthHint1', { where: 'under C:\\' })).toBe('Measures each folder directly under C:\\.')
+  })
+
+  it('trecho depthWhere interpola a raiz com a preposição dentro da chave', () => {
+    expect(translate(pt, 'survey.depthWhere', { root: 'C:\\' })).toBe('em C:\\')
+    expect(translate(en, 'survey.depthWhere', { root: 'C:\\' })).toBe('under C:\\')
+  })
+
+  it('sem raiz conhecida a ajuda usa o fallback com preposição correta em pt e en', () => {
+    expect(translate(pt, 'survey.depthHint1', { where: 'na raiz do volume' })).toBe('Mede cada pasta direto na raiz do volume.')
+    expect(translate(pt, 'survey.depthHint2', { where: 'na raiz do volume' })).toBe(
+      'Mede cada pasta na raiz do volume e também as subpastas de cada uma.',
+    )
+    expect(translate(en, 'survey.depthHint1', { where: 'under the volume root' })).toBe('Measures each folder directly under the volume root.')
+    expect(translate(en, 'survey.depthHint2', { where: 'under the volume root' })).toBe(
+      "Measures each folder under the volume root and also each one's subfolders.",
+    )
+  })
+
+  it('texto do perfil e fallback da raiz saem em pt e en', () => {
+    expect(translate(pt, 'survey.depthHintProfile')).toBe(
+      'O disco inteiro é lido nos dois casos; muda só o detalhe. A pasta do usuário é sempre detalhada.',
+    )
+    expect(translate(en, 'survey.depthHintProfile')).toBe(
+      'The whole disk is read either way; only the detail changes. Your user folder is always detailed.',
+    )
+    expect(translate(pt, 'survey.depthRootFallback')).toBe('na raiz do volume')
+    expect(translate(en, 'survey.depthRootFallback')).toBe('under the volume root')
+  })
+
+  it('rótulos curtos depth1/depth2 continuam para o Histórico', () => {
+    expect(translate(pt, 'survey.depth1')).toBe('1 nível')
+    expect(translate(en, 'survey.depth1')).toBe('1 level')
+    expect(translate(pt, 'survey.depth2')).toBe('2 níveis')
+    expect(translate(en, 'survey.depth2')).toBe('2 levels')
+  })
+})

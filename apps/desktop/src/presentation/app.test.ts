@@ -176,6 +176,32 @@ describe('Survey', () => {
     expect(wrapper.get('[data-test="to-classify"]').attributes('href')).toContain('classificacao')
   })
 
+  it('ajuda da profundidade: rótulos das opções, texto com a raiz e vínculo com o seletor', async () => {
+    const { wrapper } = await mountApp('/')
+    const select = wrapper.get('[data-test="depth"]')
+    expect(select.findAll('option').map((o) => o.text())).toEqual(['2 níveis · raiz e subpastas', '1 nível · pastas da raiz'])
+    expect(select.attributes('aria-describedby')).toBe('depth-hint')
+    expect(wrapper.get('[data-test="depth-hint"]').attributes('id')).toBe('depth-hint')
+    expect(wrapper.get('[data-test="depth-hint"]').text()).toBe(
+      'Mede cada pasta em C:\\ e também as subpastas de cada uma. O disco inteiro é lido nos dois casos; muda só o detalhe. A pasta do usuário é sempre detalhada.',
+    )
+  })
+
+  it('trocar para 1 nível atualiza a ajuda para o texto de 1 nível', async () => {
+    const { wrapper } = await mountApp('/')
+    await wrapper.get('[data-test="depth"]').setValue('1')
+    expect(wrapper.get('[data-test="depth-hint"]').text()).toBe(
+      'Mede cada pasta direto em C:\\. O disco inteiro é lido nos dois casos; muda só o detalhe. A pasta do usuário é sempre detalhada.',
+    )
+  })
+
+  it('sem raiz conhecida a ajuda da profundidade usa "na raiz do volume"', async () => {
+    const { wrapper } = await mountApp('/', fakeGateway({ systemInfo: vi.fn(async () => ({ ...systemInfo, volumeRoot: '' })) }))
+    expect(wrapper.get('[data-test="depth-hint"]').text()).toBe(
+      'Mede cada pasta na raiz do volume e também as subpastas de cada uma. O disco inteiro é lido nos dois casos; muda só o detalhe. A pasta do usuário é sempre detalhada.',
+    )
+  })
+
   it('o cartão do mapa troca para espaço por tipo e busca, sem varrer de novo', async () => {
     const { wrapper, gateway } = await mountApp('/')
     await wrapper.get('[data-test="start-survey"]').trigger('click')
@@ -1697,6 +1723,13 @@ describe('Backup das configurações', () => {
 })
 
 describe('Histórico', () => {
+  it('a coluna Profundidade continua "2 níveis"/"1 nível" (rótulos curtos, sem a ajuda nova)', async () => {
+    const d1 = toSnapshot(survey, { volumeRoot: 'C:\\', profilePath: null, depth: 1, id: 'c', at: new Date('2026-11-25T10:00:00Z') })
+    const { wrapper } = await mountApp('/historico', fakeGateway(), { history: memoryHistoryStorage([...seeded(), d1]) })
+    const depths = wrapper.findAll('[data-test="history-row"]').map((r) => r.findAll('td')[1]!.text())
+    expect(depths.sort()).toEqual(['1 nível', '2 níveis', '2 níveis'])
+  })
+
   it('prevê quando o volume enche só com varreduras suficientes', async () => {
     const few = memoryHistoryStorage(seeded())
     const { wrapper } = await mountApp('/historico', fakeGateway(), { history: few })
@@ -2295,6 +2328,16 @@ describe('Configurações', () => {
     expect(wrapper.get('[data-test="saved"]').classes()).toContain('flash')
   })
 
+  it('padrão de profundidade mostra os rótulos e a ajuda do valor salvo', async () => {
+    const { wrapper } = await mountApp('/configuracoes', fakeGateway(), { saved: { defaultDepth: 1 } })
+    const select = wrapper.get('[data-test="default-depth"]')
+    expect(select.findAll('option').map((o) => o.text())).toEqual(['2 níveis · raiz e subpastas', '1 nível · pastas da raiz'])
+    expect(select.attributes('aria-describedby')).toBe('default-depth-hint')
+    expect(wrapper.get('[data-test="default-depth-hint"]').text()).toBe(
+      'Mede cada pasta direto em C:\\. O disco inteiro é lido nos dois casos; muda só o detalhe. A pasta do usuário é sempre detalhada.',
+    )
+  })
+
   it('usa a profundidade padrão salva na varredura', async () => {
     const { wrapper, gateway } = await mountApp('/', fakeGateway(), { saved: { defaultDepth: 1 } })
     await wrapper.get('[data-test="start-survey"]').trigger('click')
@@ -2325,6 +2368,26 @@ describe('Idioma', () => {
   it('escolha explícita vence o sistema', async () => {
     const { wrapper } = await mountApp('/', fakeGateway(), { languages: ['en-US'], saved: { language: 'pt' } })
     expect(wrapper.get('h1').text()).toBe('Varredura do volume')
+  })
+
+  it('ajuda da profundidade sai em inglês na varredura', async () => {
+    const { wrapper } = await mountApp('/', fakeGateway(), { languages: ['en-US'] })
+    expect(wrapper.get('[data-test="depth"]').findAll('option').map((o) => o.text())).toEqual(['2 levels · root and subfolders', '1 level · root folders'])
+    expect(wrapper.get('[data-test="depth-hint"]').text()).toBe(
+      "Measures each folder under C:\\ and also each one's subfolders. The whole disk is read either way; only the detail changes. Your user folder is always detailed.",
+    )
+  })
+
+  it('trocar o idioma nas Configurações atualiza rótulos e ajuda da profundidade sem recarregar', async () => {
+    const { wrapper } = await mountApp('/configuracoes')
+    expect(wrapper.get('[data-test="default-depth-hint"]').text()).toBe(
+      'Mede cada pasta em C:\\ e também as subpastas de cada uma. O disco inteiro é lido nos dois casos; muda só o detalhe. A pasta do usuário é sempre detalhada.',
+    )
+    await wrapper.get('[data-test="language"]').setValue('en')
+    expect(wrapper.get('[data-test="default-depth"]').findAll('option').map((o) => o.text())).toEqual(['2 levels · root and subfolders', '1 level · root folders'])
+    expect(wrapper.get('[data-test="default-depth-hint"]').text()).toBe(
+      "Measures each folder under C:\\ and also each one's subfolders. The whole disk is read either way; only the detail changes. Your user folder is always detailed.",
+    )
   })
 
   it('erro do núcleo chega como código e é traduzido', async () => {
