@@ -668,7 +668,7 @@ tr.current td { background: var(--surface-2); }
 
 /* ---------- Impressão (Exportar PDF): sempre claro, só o conteúdo ---------- */
 @media print {
-  :root, :root[data-theme="dark"] {
+  :root:not([data-theme="dark"]) {
     --bg: #FFFFFF; --surface: #FFFFFF; --surface-2: #F4F4F5; --hover: #EDEDEE;
     --border: rgba(0, 0, 0, 0.12); --border-strong: rgba(0, 0, 0, 0.2);
     --text: #0A0A0A; --muted: #5F646D; --primary: #0A0A0A; --primary-fg: #FAFAFA;
@@ -679,7 +679,8 @@ tr.current td { background: var(--surface-2); }
     color-scheme: light;
   }
   @page { margin: 14mm; }
-  body { background: #FFFFFF; }
+  body { background: var(--bg); }
+  html, body, .card, .kpi { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .sidebar, .flow, .statusbar, .page-head .actions, .no-print { display: none !important; }
   .layout { display: block; min-height: 0; padding-bottom: 0; }
   .main { padding: 0; }
