@@ -30,6 +30,7 @@ export const pt = {
   risk: { none: 'nenhum', low: 'baixo', redownload: 're-download', 'long-running': 'operação longa' },
   health: { healthy: 'Saudável', warning: 'Atenção', critical: 'Crítico' },
   common: { copied: 'Copiado', copyFailed: 'Falha ao copiar: {detail}', retry: 'Tentar de novo', items: '{n} itens', item: '{n} item' },
+  sort: { asc: 'Ordenar {col}, crescente', desc: 'Ordenar {col}, decrescente', none: 'Ordenar {col}, ordem original' },
   survey: {
     map: 'Mapa do volume',
     mapHint: 'área = espaço alocado · clique numa pasta para entrar',
@@ -176,6 +177,7 @@ export const pt = {
     emptyTier: 'Nenhum candidato neste tier.',
     select: 'Selecionar',
     item: 'Item',
+    size: 'GB',
     risk: 'Risco',
     note2: 'Observação',
     blocked: 'bloqueado: {reason}',
@@ -738,6 +740,7 @@ export const en: Messages = {
   risk: { none: 'none', low: 'low', redownload: 're-download', 'long-running': 'long-running' },
   health: { healthy: 'Healthy', warning: 'Warning', critical: 'Critical' },
   common: { copied: 'Copied', copyFailed: 'Copy failed: {detail}', retry: 'Try again', items: '{n} items', item: '{n} item' },
+  sort: { asc: 'Sort {col} ascending', desc: 'Sort {col} descending', none: 'Sort {col} in original order' },
   survey: {
     map: 'Volume map',
     mapHint: 'area = allocated space · click a folder to open it',
@@ -884,6 +887,7 @@ export const en: Messages = {
     emptyTier: 'No candidates in this tier.',
     select: 'Select',
     item: 'Item',
+    size: 'GB',
     risk: 'Risk',
     note2: 'Note',
     blocked: 'blocked: {reason}',

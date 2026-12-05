@@ -18,8 +18,11 @@ primário monocromático, cor só para estado e categoria; Inter + JetBrains Mon
 | `prototypes/funcionalidades-v2/02-tela-final.html` | **Em revisão:** as 19 funcionalidades já encaixadas nas telas reais, sem moldura de protótipo e sem abas novas. Navega como o app (barra lateral, etapas, abas das Configurações) |
 | `prototypes/funcionalidades-v2/01-propostas.html` | Base do 02 (não é o resultado final): as 19 funcionalidades com tela da comparação com concorrentes (WizTree, TreeSize, CCleaner, BleachBit, Storage Sense, Czkawka), na tela real do 08b. Setas ← → trocam a proposta; `#n` na URL abre a proposta n; "decisão" marca as que dependem de decisão de produto |
 | `prototypes/configuracoes/01-abas.html` | **Aprovado e implementado:** Configurações em abas e histórico de versões agrupado por série (barra do protótipo: Dados › Hoje / 1 ano) |
-| `prototypes/ajustes/18-export-tema.html` | **Em revisão (#18):** cartão-resumo PNG nas paletas claro e escuro (SVG inline, hex só nos atributos de cor) e página A4 do PDF no tema escuro; aguarda aprovação antes do código |
-| `prototypes/ajustes/19-paginacao.html` | **Em revisão (#19):** tabela de varreduras do Histórico em páginas de 10, com pager (Anterior · Página n de N · Próxima) dentro do cartão |
+| `prototypes/ajustes/16-ordenacao.html` | **Aprovado e implementado (#16):** cabeçalho ordenável (seta nenhuma/↓/↑, `aria-sort`) na Classificação, no Histórico e na Varredura; ciclo desc → asc → ordem original |
+| `prototypes/ajustes/17-execucao.html` | **Aprovado e implementado (#17):** Execução com resumo por status, "Agora: <item>", só o que pede atenção e "Ver todos (n)" numa caixa com rolagem interna |
+| `prototypes/ajustes/18-export-tema.html` | **Aprovado e implementado (#18):** cartão-resumo PNG nas paletas claro e escuro e página A4 do PDF no tema escuro |
+| `prototypes/ajustes/19-paginacao.html` | **Aprovado e implementado (#19):** varreduras do Histórico em páginas de 10, pager (Anterior · Página n de N · Próxima) no mesmo cartão |
+| `prototypes/ajustes/20-profundidade.html` | **Aprovado e implementado (#20):** opções de profundidade com rótulo e ajuda colada no seletor, na Varredura e nas Configurações |
 
 Abrir no navegador (funciona via `file://`, sem servidor). Dados de exemplo.
 

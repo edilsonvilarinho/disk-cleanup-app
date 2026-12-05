@@ -20,6 +20,9 @@ const PATHS = {
   shield: ['M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z', 'M9 12l2 2 4-4'],
   chevron: ['M9 6l6 6-6 6'],
   chevdown: ['M6 9l6 6 6-6'],
+  sortasc: ['M12 19.5V4.5', 'M6 10.5l6-6 6 6'],
+  sortdesc: ['M12 4.5v15', 'M6 13.5l6 6 6-6'],
+  sortnone: ['M7.5 9l4.5-4.5 4.5 4.5', 'M7.5 15l4.5 4.5 4.5-4.5'],
 } as const
 
 export type IconName = keyof typeof PATHS

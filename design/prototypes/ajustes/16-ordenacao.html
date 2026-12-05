@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ajuste 16 · Ordenação por coluna — Disk Cleanup</title>
+<script>(function(){var m;try{m=localStorage.getItem('dc-theme-mode')}catch(e){}if(!m||m==='system')m=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',m)})();</script>
+<link rel="stylesheet" href="../../../apps/desktop/src/styles/app.css">
+<style>
+  /* ---------- Barra do protótipo (fora da tela do app) ---------- */
+  .pbar { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 16px; background: var(--surface-2); border-bottom: 1px solid var(--border); font-size: 12.5px; }
+  .pbar .t { font-weight: 600; margin-right: auto; }
+  .pbar .group { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .pbar .sep { width: 1px; height: 14px; background: var(--border-strong); }
+  .pbar button { min-height: 28px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
+  .pbar button:hover { background: var(--hover); }
+  .pbar button[aria-pressed="true"] { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); font-weight: 600; }
+  .pbar output { font-weight: 600; font-family: var(--font-mono); }
+
+  /* ---------- Cabeçalho ordenável (ORD-CA03 / ORD-RN08) ---------- */
+  .sort-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-weight: 500; cursor: pointer; white-space: nowrap; }
+  .sort-btn:hover { color: var(--text); }
+  .sort-btn.is-active { color: var(--text); font-weight: 600; }
+  .sort-btn svg { flex: none; color: var(--muted); }
+  .sort-btn.is-active svg { color: var(--text); }
+  .sort-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
+  th.num .sort-btn { width: 100%; justify-content: flex-end; }
+</style>
+</head>
+<body>
+
+<header class="pbar" aria-label="Controles do protótipo">
+  <span class="t">Ajuste #16 · Ordenação por coluna</span>
+  <span class="group" role="group" aria-label="Tema">
+    <button type="button" data-theme-opt="light" aria-pressed="false">Claro</button>
+    <button type="button" data-theme-opt="dark" aria-pressed="false">Escuro</button>
+  </span>
+  <span class="sep" aria-hidden="true"></span>
+  <span class="group" role="group" aria-label="Estado da ordenação na Classificação">
+    <button type="button" data-state="none" aria-pressed="true">sem ordenação</button>
+    <button type="button" data-state="gbDesc" aria-pressed="false">GB ↓</button>
+    <button type="button" data-state="gbAsc" aria-pressed="false">GB ↑</button>
+    <button type="button" data-state="itemAsc" aria-pressed="false">Item A→Z</button>
+  </span>
+  <span class="small muted">Estado: <output id="ord-state">sem ordenação</output></span>
+</header>
+
+<div class="layout">
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-text"><span class="brand-name">Disk Cleanup</span></span></div>
+    <nav class="nav" aria-label="Seções">
+      <a href="#" aria-current="page">Limpeza</a>
+      <a href="#">Histórico</a>
+      <a href="#">Configurações</a>
+    </nav>
+  </aside>
+
+  <main class="main">
+    <div class="container">
+
+      <header class="page-head">
+        <div class="titles">
+          <span class="label-caps">Limpeza · aba C</span>
+          <h1>Regeneráveis</h1>
+        </div>
+      </header>
+
+      <section class="card" aria-labelledby="t-classify">
+        <div class="card-head">
+          <h2 id="t-classify">Candidatos</h2>
+          <span class="small muted"><span id="sel-sum">2 selecionados · 9,2 GB</span></span>
+        </div>
+        <div class="table-wrap">
+          <table data-sortable="classify">
+            <thead>
+              <tr>
+                <th scope="col"><span class="sr-only">Selecionar</span></th>
+                <th scope="col" data-key="label" data-first="asc" data-kind="text" aria-sort="none">
+                  <button type="button" class="sort-btn"><span class="sort-label">Item</span><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg></button>
+                </th>
+                <th scope="col" class="num" data-key="size" data-first="desc" data-kind="num" aria-sort="none">
+                  <button type="button" class="sort-btn"><span class="sort-label">GB</span><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg></button>
+                </th>
+                <th scope="col">Risco</th>
+                <th scope="col">Observação</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><input id="c-1" type="checkbox" checked></td>
+                <td data-col="label" data-v="Dart/Flutter pub cache"><label for="c-1">Dart/Flutter pub cache</label><span class="path">C:\Users\edils\AppData\Local\Pub\Cache</span></td>
+                <td class="num" data-col="size" data-v="0.9">0,9</td>
+                <td class="small">Baixo</td>
+                <td class="small muted">Recriado no próximo pub get</td>
+              </tr>
+              <tr>
+                <td><input id="c-2" type="checkbox" checked></td>
+                <td data-col="label" data-v="Gradle caches"><label for="c-2">Gradle caches</label><span class="path">C:\Users\edils\.gradle\caches</span></td>
+                <td class="num" data-col="size" data-v="8.3">8,3</td>
+                <td class="small">Baixo</td>
+                <td class="small muted">Recriado no próximo build</td>
+              </tr>
+              <tr>
+                <td><input id="c-3" type="checkbox"></td>
+                <td data-col="label" data-v="Gradle wrapper"><label for="c-3">Gradle wrapper</label><span class="path">C:\Users\edils\.gradle\wrapper\dists</span></td>
+                <td class="num" data-col="size" data-v="1.6">1,6</td>
+                <td class="small">Médio</td>
+                <td class="small muted">Baixado de novo pelo Gradle</td>
+              </tr>
+              <tr>
+                <td><input id="c-4" type="checkbox"></td>
+                <td data-col="label" data-v="Maven"><label for="c-4">Maven</label><span class="path">C:\Users\edils\.m2\repository</span></td>
+                <td class="num" data-col="size" data-v="0.3">0,3</td>
+                <td class="small">Baixo</td>
+                <td class="small muted">Baixado de novo pelo Maven</td>
+              </tr>
+              <tr>
+                <td><input id="c-5" type="checkbox"></td>
+                <td data-col="label" data-v="NVIDIA NGX"><label for="c-5">NVIDIA NGX</label><span class="path">C:\ProgramData\NVIDIA Corporation\NGX</span></td>
+                <td class="num" data-col="size" data-v="3.7">3,7</td>
+                <td class="small">Médio</td>
+                <td class="small muted">Cache do driver NVIDIA</td>
+              </tr>
+              <tr>
+                <td><input id="c-6" type="checkbox"></td>
+                <td data-col="label" data-v="NVIDIA App UpdateFramework"><label for="c-6">NVIDIA App UpdateFramework</label><span class="path">C:\ProgramData\NVIDIA Corporation\NVIDIA app\UpdateFramework</span></td>
+                <td class="num" data-col="size" data-v="3.9">3,9</td>
+                <td class="small">Médio</td>
+                <td class="small muted">Cache de atualização da NVIDIA App</td>
+              </tr>
+              <tr>
+                <td><input id="c-7" type="checkbox"></td>
+                <td data-col="label" data-v="alem-das-sombras · node_modules"><label for="c-7">alem-das-sombras · node_modules</label><span class="path">C:\Users\edils\workspace\alem-das-sombras\node_modules</span></td>
+                <td class="num" data-col="size" data-v="0.2">0,2</td>
+                <td class="small">Baixo</td>
+                <td class="small muted">Recriado com npm install</td>
+              </tr>
+              <tr>
+                <td><input id="c-8" type="checkbox"></td>
+                <td data-col="label" data-v="disk-cleanup-app · target"><label for="c-8">disk-cleanup-app · target</label><span class="path">C:\Users\edils\workspace\disk-cleanup-app\target</span></td>
+                <td class="num" data-col="size" data-v="16.7">16,7</td>
+                <td class="small">Baixo</td>
+                <td class="small muted">Recriado com cargo build</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="t-hist">
+        <div class="card-head">
+          <h2 id="t-hist">Varreduras</h2>
+          <span class="small muted">6 varreduras</span>
+        </div>
+        <div class="table-wrap">
+          <table data-sortable="history">
+            <thead>
+              <tr>
+                <th scope="col" data-key="date" data-first="desc" data-kind="num" aria-sort="descending">
+                  <button type="button" class="sort-btn"><span class="sort-label">Data</span><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 3v10M4 9l4 4 4-4"/></svg></button>
+                </th>
+                <th scope="col">Profundidade</th>
+                <th scope="col" class="num" data-key="used" data-first="desc" data-kind="num" aria-sort="none">
+                  <button type="button" class="sort-btn"><span class="sort-label">Usado</span><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg></button>
+                </th>
+                <th scope="col" class="num" data-key="free" data-first="desc" data-kind="num" aria-sort="none">
+                  <button type="button" class="sort-btn"><span class="sort-label">Livre</span><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg></button>
+                </th>
+                <th scope="col" class="num" data-key="delta" data-first="desc" data-kind="num" aria-sort="none">
+                  <button type="button" class="sort-btn"><span class="sort-label">Δ usado</span><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg></button>
+                </th>
+                <th scope="col" class="num" data-key="files" data-first="desc" data-kind="num" aria-sort="none">
+                  <button type="button" class="sort-btn"><span class="sort-label">Arquivos</span><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg></button>
+                </th>
+                <th scope="col" class="num" data-key="duration" data-first="desc" data-kind="num" aria-sort="none">
+                  <button type="button" class="sort-btn"><span class="sort-label">Duração</span><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg></button>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td data-col="date" data-v="202612050940" class="date">05/12/2026 09:40</td>
+                <td class="small">2 níveis</td>
+                <td class="num" data-col="used" data-v="658.3">658,3 GB</td>
+                <td class="num" data-col="free" data-v="293.7">293,7 GB</td>
+                <td class="num" data-col="delta" data-v="-79.5">−79,5 GB</td>
+                <td class="num" data-col="files" data-v="1204518">1.204.518</td>
+                <td class="num" data-col="duration" data-v="252">4 min 12 s</td>
+              </tr>
+              <tr>
+                <td data-col="date" data-v="202612020815" class="date">02/12/2026 20:15</td>
+                <td class="small">1 nível</td>
+                <td class="num" data-col="used" data-v="737.8">737,8 GB</td>
+                <td class="num" data-col="free" data-v="214.2">214,2 GB</td>
+                <td class="num" data-col="delta" data-v="3.1">+3,1 GB</td>
+                <td class="num" data-col="files" data-v="1196702">1.196.702</td>
+                <td class="num" data-col="duration" data-v="97">1 min 37 s</td>
+              </tr>
+              <tr>
+                <td data-col="date" data-v="202611290852" class="date">29/11/2026 08:52</td>
+                <td class="small">2 níveis</td>
+                <td class="num" data-col="used" data-v="734.7">734,7 GB</td>
+                <td class="num" data-col="free" data-v="217.3">217,3 GB</td>
+                <td class="num" data-col="delta" data-v="3.7">+3,7 GB</td>
+                <td class="num" data-col="files" data-v="1187330">1.187.330</td>
+                <td class="num" data-col="duration" data-v="228">3 min 48 s</td>
+              </tr>
+              <tr>
+                <td data-col="date" data-v="202611241930" class="date">24/11/2026 19:30</td>
+                <td class="small">1 nível</td>
+                <td class="num" data-col="used" data-v="731.0">731,0 GB</td>
+                <td class="num" data-col="free" data-v="221.0">221,0 GB</td>
+                <td class="num" data-col="delta" data-v="2.1">+2,1 GB</td>
+                <td class="num" data-col="files" data-v="1179904">1.179.904</td>
+                <td class="num" data-col="duration" data-v="81">1 min 21 s</td>
+              </tr>
+              <tr>
+                <td data-col="date" data-v="202611201003" class="date">20/11/2026 10:03</td>
+                <td class="small">2 níveis</td>
+                <td class="num" data-col="used" data-v="728.9">728,9 GB</td>
+                <td class="num" data-col="free" data-v="223.1">223,1 GB</td>
+                <td class="num" data-col="delta" data-v="-12.3">−12,3 GB</td>
+                <td class="num" data-col="files" data-v="1171650">1.171.650</td>
+                <td class="num" data-col="duration" data-v="235">3 min 55 s</td>
+              </tr>
+              <tr>
+                <td data-col="date" data-v="202611141647" class="date">14/11/2026 16:47</td>
+                <td class="small">2 níveis</td>
+                <td class="num" data-col="used" data-v="741.2">741,2 GB</td>
+                <td class="num" data-col="free" data-v="210.8">210,8 GB</td>
+                <td class="num" data-col="delta" data-v="">—</td>
+                <td class="num" data-col="files" data-v="1160021">1.160.021</td>
+                <td class="num" data-col="duration" data-v="280">4 min 40 s</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+    </div>
+  </main>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  // Ordenação de exemplo: mesma regra da spec (ORD-RN01..RN06). Dados em data-v; texto exibido só para leitura.
+  var coll = new Intl.Collator('pt-BR', { numeric: true, sensitivity: 'base' });
+  var ICON = { none: 'M5 6l3-3 3 3M5 10l3 3 3-3', asc: 'M8 13V3M4 7l4-4 4 4', desc: 'M8 3v10M4 9l4 4 4-4' };
+  var NEXT = { asc: 'crescente', desc: 'decrescente', none: 'sem ordenação' };
+  var BAR = {
+    none: null,
+    gbDesc: { key: 'size', dir: 'desc' },
+    gbAsc: { key: 'size', dir: 'asc' },
+    itemAsc: { key: 'label', dir: 'asc' }
+  };
+
+  function inverse(d) { return d === 'asc' ? 'desc' : 'asc'; }
+
+  // ORD-RN01: nenhuma -> first -> inverso de first -> nenhuma
+  function nextSort(cur, key, first) {
+    if (!cur || cur.key !== key) return { key: key, dir: first };
+    if (cur.dir === first) return { key: key, dir: inverse(first) };
+    return null;
+  }
+
+  // ORD-RN03/04/05: estável, nulos por último em qualquer direção, texto com Collator
+  function sortItems(items, state) {
+    if (!state) return items.slice().sort(function (a, b) { return a.i - b.i; });
+    var mul = state.dir === 'asc' ? 1 : -1;
+    return items.slice().sort(function (a, b) {
+      var x = a.v[state.key];
+      var y = b.v[state.key];
+      if (x === null && y === null) return a.i - b.i;
+      if (x === null) return 1;
+      if (y === null) return -1;
+      var c = typeof x === 'number' ? x - y : coll.compare(x, y);
+      return c !== 0 ? c * mul : a.i - b.i;
+    });
+  }
+
+  function readout(s) {
+    if (!s) return 'sem ordenação';
+    if (s.key === 'size') return s.dir === 'desc' ? 'GB ↓' : 'GB ↑';
+    return s.dir === 'asc' ? 'Item A→Z' : 'Item Z→A';
+  }
+
+  function Table(el) {
+    this.tbody = el.tBodies[0];
+    this.ths = Array.prototype.slice.call(el.querySelectorAll('th[data-key]'));
+    this.state = null;
+    this.onChange = null;
+    var self = this;
+    this.items = Array.prototype.map.call(this.tbody.rows, function (tr, i) {
+      return { el: tr, i: i, v: {} };
+    });
+    this.ths.forEach(function (th) {
+      var key = th.getAttribute('data-key');
+      var text = th.getAttribute('data-kind') === 'text';
+      self.items.forEach(function (it) {
+        var raw = it.el.querySelector('[data-col="' + key + '"]').getAttribute('data-v');
+        it.v[key] = raw === null || raw === '' ? null : (text ? raw : Number(raw));
+      });
+      th.querySelector('button').addEventListener('click', function () {
+        self.state = nextSort(self.state, key, th.getAttribute('data-first'));
+        self.apply();
+      });
+    });
+  }
+
+  Table.prototype.apply = function () {
+    var self = this;
+    sortItems(this.items, this.state).forEach(function (it) { self.tbody.appendChild(it.el); });
+    this.ths.forEach(function (th) {
+      var key = th.getAttribute('data-key');
+      var active = self.state && self.state.key === key ? self.state.dir : null;
+      var next = nextSort(self.state, key, th.getAttribute('data-first'));
+      var btn = th.querySelector('button');
+      var name = btn.querySelector('.sort-label').textContent;
+      th.setAttribute('aria-sort', active === 'asc' ? 'ascending' : active === 'desc' ? 'descending' : 'none');
+      btn.classList.toggle('is-active', !!active);
+      btn.setAttribute('aria-label', 'Ordenar ' + name + ', ' + NEXT[next ? next.dir : 'none']);
+      btn.querySelector('path').setAttribute('d', ICON[active || 'none']);
+    });
+    if (this.onChange) this.onChange(this.state);
+  };
+
+  var classify = new Table(document.getElementById('t-classify').closest('section').querySelector('table'));
+  var hist = new Table(document.getElementById('t-hist').closest('section').querySelector('table'));
+
+  var out = document.getElementById('ord-state');
+  var barButtons = Array.prototype.slice.call(document.querySelectorAll('[data-state]'));
+  classify.onChange = function (s) {
+    out.textContent = readout(s);
+    var id = 'none';
+    Object.keys(BAR).forEach(function (k) {
+      var v = BAR[k];
+      if (v && s && v.key === s.key && v.dir === s.dir) id = k;
+    });
+    barButtons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-state') === id)); });
+  };
+  barButtons.forEach(function (b) {
+    b.addEventListener('click', function () {
+      classify.state = BAR[b.getAttribute('data-state')];
+      classify.apply();
+    });
+  });
+
+  // Seleção: a ordenação move as linhas, mas o checkbox é o mesmo nó (estado preservado).
+  var sel = document.getElementById('sel-sum');
+  function selSum() {
+    var n = 0;
+    var total = 0;
+    classify.items.forEach(function (it) {
+      if (it.el.querySelector('input').checked) {
+        n++;
+        total += Number(it.el.querySelector('[data-col="size"]').getAttribute('data-v'));
+      }
+    });
+    sel.textContent = n + (n === 1 ? ' selecionado' : ' selecionados') + ' · ' + total.toFixed(1).replace('.', ',') + ' GB';
+  }
+  classify.items.forEach(function (it) { it.el.querySelector('input').addEventListener('change', selSum); });
+
+  // Tema: troca data-theme no <html> e persiste com a mesma chave do app.
+  var themeButtons = Array.prototype.slice.call(document.querySelectorAll('[data-theme-opt]'));
+  function syncTheme() {
+    var m = document.documentElement.getAttribute('data-theme');
+    themeButtons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-theme-opt') === m)); });
+  }
+  themeButtons.forEach(function (b) {
+    b.addEventListener('click', function () {
+      var m = b.getAttribute('data-theme-opt');
+      document.documentElement.setAttribute('data-theme', m);
+      try { localStorage.setItem('dc-theme-mode', m); } catch (e) { /* sem storage (file://) */ }
+      syncTheme();
+    });
+  });
+
+  // Estado inicial: Classificação sem ordenação; Histórico na ordem padrão (mais recente primeiro).
+  classify.apply();
+  hist.state = { key: 'date', dir: 'desc' };
+  hist.apply();
+  syncTheme();
+  selSum();
+})();
+</script>
+</body>
+</html>

@@ -3,15 +3,17 @@ import { computed, onMounted, ref } from 'vue'
 import { useHistoryStore } from '../../application/stores/history'
 import { forecastFull, FORECAST_MIN_SCANS, FORECAST_MIN_SPAN_DAYS } from '../../domain/forecast'
 import { DETAIL_LIMIT, DIFF_LIMIT, HISTORY_LIMIT, largestEntries } from '../../domain/history'
+import { sortRows, type SortState, type SortValue } from '../../domain/sort'
 import { HISTORY_PAGE_SIZE, paginate } from '../../domain/paginate'
 import BarList from '../components/BarList.vue'
 import DiffList from '../components/DiffList.vue'
 import KpiCard from '../components/KpiCard.vue'
+import SortHeader from '../components/SortHeader.vue'
 import UsageChart from '../components/UsageChart.vue'
 import { useI18n } from '../i18n'
 
 const history = useHistoryStore()
-const { t, gb, signedGb, count, duration, date } = useI18n()
+const { t, gb, signedGb, count, duration, date, locale } = useI18n()
 const confirming = ref(false)
 
 onMounted(() => history.load())
@@ -24,9 +26,33 @@ const previous = computed(() => history.previous)
 const rows = computed(() =>
   snapshots.value.map((s, i) => ({ s, delta: i > 0 ? s.usedBytes - snapshots.value[i - 1]!.usedBytes : null })).reverse(),
 )
-/** Página pedida pelo usuário; a tela sempre lê `paged.page` (já limitada a [1, pages]). */
+// Ordenação da tabela: estado local à view; sem estado, vale a ordem de `rows` (mais recente primeiro).
+const sort = ref<SortState<string> | null>(null)
+type HistoryRow = (typeof rows)['value'][number]
+function sortValue(row: HistoryRow, key: string): SortValue {
+  switch (key) {
+    case 'at':
+      return Date.parse(row.s.at)
+    case 'used':
+      return row.s.usedBytes
+    case 'free':
+      return row.s.freeBytes
+    case 'delta':
+      return row.delta
+    case 'files':
+      return row.s.files
+    default:
+      return row.s.elapsedMs
+  }
+}
+const sortedRows = computed(() => sortRows(rows.value, sort.value, sortValue, locale.value))
+function onSort(next: SortState<string> | null) {
+  sort.value = next
+  page.value = 1
+}
+/** Página pedida pelo usuário; a tela sempre lê `paged.page` (já limitada a [1, pages]). Ordena a lista inteira e depois corta a página. */
 const page = ref(1)
-const paged = computed(() => paginate(rows.value, page.value, HISTORY_PAGE_SIZE))
+const paged = computed(() => paginate(sortedRows.value, page.value, HISTORY_PAGE_SIZE))
 const points = computed(() => snapshots.value.map((s) => ({ id: s.id, at: s.at, usedBytes: s.usedBytes })))
 /** Disco cheio no ritmo das varreduras recentes do mesmo volume (nunca uma data exata). */
 const forecast = computed(() => forecastFull(snapshots.value))
@@ -234,13 +260,13 @@ function removeScan(id: string) {
         <table>
           <thead>
             <tr>
-              <th scope="col">{{ t('history.date') }}</th>
+              <SortHeader :label="t('history.date')" sort-key="at" :state="sort" first="desc" data-test="sort-at" @sort="onSort" />
               <th scope="col">{{ t('history.depth') }}</th>
-              <th scope="col" class="num">{{ t('history.usedCol') }}</th>
-              <th scope="col" class="num">{{ t('history.freeCol') }}</th>
-              <th scope="col" class="num">{{ t('history.deltaCol') }}</th>
-              <th scope="col" class="num">{{ t('history.filesCol') }}</th>
-              <th scope="col" class="num">{{ t('history.durationCol') }}</th>
+              <SortHeader :label="t('history.usedCol')" sort-key="used" :state="sort" first="desc" numeric data-test="sort-used" @sort="onSort" />
+              <SortHeader :label="t('history.freeCol')" sort-key="free" :state="sort" first="desc" numeric data-test="sort-free" @sort="onSort" />
+              <SortHeader :label="t('history.deltaCol')" sort-key="delta" :state="sort" first="desc" numeric data-test="sort-delta" @sort="onSort" />
+              <SortHeader :label="t('history.filesCol')" sort-key="files" :state="sort" first="desc" numeric data-test="sort-files" @sort="onSort" />
+              <SortHeader :label="t('history.durationCol')" sort-key="elapsed" :state="sort" first="desc" numeric data-test="sort-duration" @sort="onSort" />
               <th scope="col"><span class="sr-only">{{ t('history.actions') }}</span></th>
             </tr>
           </thead>
