@@ -9,22 +9,22 @@ interface Row {
 const value = (row: Row) => row.v
 const ids = (rows: readonly Row[]) => rows.map((r) => r.id)
 
-const porNumero: Row[] = [
+const byNumber: Row[] = [
   { id: 'a', v: 2 },
   { id: 'b', v: 10 },
   { id: 'c', v: 1 },
 ]
-const comNulo: Row[] = [
+const withNull: Row[] = [
   { id: 'a', v: 2 },
   { id: 'b', v: null },
   { id: 'c', v: 1 },
 ]
-const comEmpate: Row[] = [
+const withTie: Row[] = [
   { id: 'a', v: 1 },
   { id: 'b', v: 1 },
   { id: 'c', v: 0 },
 ]
-const comTexto: Row[] = [
+const withText: Row[] = [
   { id: 'a', v: 'item10' },
   { id: 'b', v: 'Item2' },
   { id: 'c', v: 'item1' },
@@ -45,21 +45,21 @@ describe('nextSort', () => {
 describe('sortRows', () => {
   // Tabela literal de ORD-CA02 (docs/specs/16-ordenacao-tabelas/README.md).
   it.each<[string, Row[], SortState<'v'> | null, string[]]>([
-    ['números em ordem decrescente', porNumero, { key: 'v', dir: 'desc' }, ['b', 'a', 'c']],
-    ['números em ordem crescente', porNumero, { key: 'v', dir: 'asc' }, ['c', 'a', 'b']],
-    ['nulo por último na decrescente', comNulo, { key: 'v', dir: 'desc' }, ['a', 'c', 'b']],
-    ['nulo por último na crescente', comNulo, { key: 'v', dir: 'asc' }, ['c', 'a', 'b']],
-    ['empates mantêm a ordem de entrada', comEmpate, { key: 'v', dir: 'desc' }, ['a', 'b', 'c']],
-    ['texto com numeric collator', comTexto, { key: 'v', dir: 'asc' }, ['c', 'b', 'a']],
-    ['estado nulo devolve a ordem original', porNumero, null, ['a', 'b', 'c']],
-  ])('%s', (_nome, rows, state, esperado) => {
-    expect(ids(sortRows(rows, state, value, 'en'))).toEqual(esperado)
+    ['números em ordem decrescente', byNumber, { key: 'v', dir: 'desc' }, ['b', 'a', 'c']],
+    ['números em ordem crescente', byNumber, { key: 'v', dir: 'asc' }, ['c', 'a', 'b']],
+    ['nulo por último na decrescente', withNull, { key: 'v', dir: 'desc' }, ['a', 'c', 'b']],
+    ['nulo por último na crescente', withNull, { key: 'v', dir: 'asc' }, ['c', 'a', 'b']],
+    ['empates mantêm a ordem de entrada', withTie, { key: 'v', dir: 'desc' }, ['a', 'b', 'c']],
+    ['texto com numeric collator', withText, { key: 'v', dir: 'asc' }, ['c', 'b', 'a']],
+    ['estado nulo devolve a ordem original', byNumber, null, ['a', 'b', 'c']],
+  ])('%s', (_name, rows, state, expected) => {
+    expect(ids(sortRows(rows, state, value, 'en'))).toEqual(expected)
   })
 
   it('não muta a entrada, nem o array nem as linhas', () => {
-    const rows = Object.freeze(porNumero.map((r) => Object.freeze({ ...r })))
-    const saida = sortRows(rows, { key: 'v', dir: 'desc' }, value, 'en')
-    expect(ids(saida)).toEqual(['b', 'a', 'c'])
+    const rows = Object.freeze(byNumber.map((r) => Object.freeze({ ...r })))
+    const output = sortRows(rows, { key: 'v', dir: 'desc' }, value, 'en')
+    expect(ids(output)).toEqual(['b', 'a', 'c'])
     expect(ids(rows)).toEqual(['a', 'b', 'c'])
   })
 

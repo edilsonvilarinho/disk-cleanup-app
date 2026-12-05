@@ -29,18 +29,18 @@ export function sortRows<T, K extends string>(
 ): T[] {
   if (state === null) return [...rows]
   const collator = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' })
-  const sinal = state.dir === 'asc' ? 1 : -1
-  const marcadas = rows.map((row, index) => ({ row, index, valor: value(row, state.key) }))
-  marcadas.sort((a, b) => {
-    if (a.valor === null || b.valor === null) {
-      if (a.valor === b.valor) return a.index - b.index
-      return a.valor === null ? 1 : -1
+  const sign = state.dir === 'asc' ? 1 : -1
+  const indexed = rows.map((row, index) => ({ row, index, value: value(row, state.key) }))
+  indexed.sort((a, b) => {
+    if (a.value === null || b.value === null) {
+      if (a.value === b.value) return a.index - b.index
+      return a.value === null ? 1 : -1
     }
     const cmp =
-      typeof a.valor === 'number' && typeof b.valor === 'number'
-        ? a.valor - b.valor
-        : collator.compare(String(a.valor), String(b.valor))
-    return cmp !== 0 ? cmp * sinal : a.index - b.index
+      typeof a.value === 'number' && typeof b.value === 'number'
+        ? a.value - b.value
+        : collator.compare(String(a.value), String(b.value))
+    return cmp !== 0 ? cmp * sign : a.index - b.index
   })
-  return marcadas.map((m) => m.row)
+  return indexed.map((entry) => entry.row)
 }
