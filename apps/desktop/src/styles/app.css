@@ -601,6 +601,13 @@ details[open] summary { margin-bottom: 10px; }
 .exec-item.partial .exec-st { color: var(--warn); }
 .exec-item.failed .exec-st { color: var(--err); }
 
+/* Execução compacta (#17): resumo por estado, item da vez, lista com rolagem e ver todos. */
+.exec-summary { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 0 12px; }
+.exec-now { padding: 0 12px; margin: 0; }
+.exec-scroll { max-height: 280px; overflow-y: auto; margin: 0 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.exec-scroll .res-list, .exec-scroll .grp-items { padding: 0 12px; }
+.exec-more { display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 0 12px 6px; }
+
 /* Gaveta lateral (plan.json fora do fluxo de leitura) */
 .drawer-wrap { position: fixed; inset: 0; z-index: 85; }
 .drawer-scrim { position: absolute; inset: 0; background: color-mix(in srgb, var(--bg) 50%, transparent); backdrop-filter: blur(3px); }
