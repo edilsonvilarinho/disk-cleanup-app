@@ -16,12 +16,14 @@ import BarList from '../components/BarList.vue'
 import KpiCard from '../components/KpiCard.vue'
 import TreeMap from '../components/TreeMap.vue'
 import { useI18n } from '../i18n'
+import SortHeader from '../components/SortHeader.vue'
+import { sortRows, type SortState } from '../../domain/sort'
 
 const system = useSystemStore()
 const survey = useSurveyStore()
 const settings = useSettingsStore()
 const history = useHistoryStore()
-const { t, err, gb, num, pct, count, duration, signedGb, date } = useI18n()
+const { t, err, gb, num, pct, count, duration, signedGb, date, locale } = useI18n()
 const depth = ref<1 | 2>(settings.defaultDepth)
 
 const TONE: Record<Health, string> = { healthy: 'ok', warning: 'warn', critical: 'err' }
@@ -97,6 +99,21 @@ const found = computed(() =>
   searchFiles(report.value?.topFiles ?? [], { query: query.value, minBytes: minGb.value * 1024 ** 3, minAgeDays: minAge.value }, Math.floor(Date.now() / 1000)),
 )
 watch([query, minGb, minAge], () => (shown.value = PAGE))
+// Ordenação separada para a busca e para a nuvem. A busca ordena a lista inteira antes do "Mostrar mais".
+const fileSort = ref<SortState<string> | null>(null)
+const cloudSort = ref<SortState<string> | null>(null)
+const fileName = (path: string) => path.split(/[\\/]/).pop() ?? ''
+const sortedFound = computed(() =>
+  sortRows(found.value, fileSort.value, (f, key) => (key === 'name' ? fileName(f.path) : key === 'bytes' ? f.bytes : f.modified), locale.value),
+)
+const sortedCloud = computed(() =>
+  sortRows(
+    report.value?.cloud ?? [],
+    cloudSort.value,
+    (c, key) => (key === 'name' ? c.name : key === 'logicalBytes' ? c.logicalBytes : key === 'allocatedBytes' ? c.allocatedBytes : c.placeholderBytes),
+    locale.value,
+  ),
+)
 
 /** Exportar a varredura: CSV (Excel pt-BR) ou JSON, gravado pelo "Salvar como". */
 const exporter = useExportStore()
@@ -306,9 +323,13 @@ function start() {
         <p v-if="!found.length" class="small muted" data-test="search-empty">{{ t('survey.search.empty') }}</p>
         <div v-else class="table-wrap">
           <table>
-            <thead><tr><th scope="col">{{ t('survey.search.file') }}</th><th scope="col" class="num">GB</th><th scope="col">{{ t('survey.search.modified') }}</th></tr></thead>
+            <thead><tr>
+              <SortHeader :label="t('survey.search.file')" sort-key="name" :state="fileSort" first="asc" data-test="sort-file" @sort="fileSort = $event" />
+              <SortHeader label="GB" sort-key="bytes" :state="fileSort" first="desc" numeric data-test="sort-gb" @sort="fileSort = $event" />
+              <SortHeader :label="t('survey.search.modified')" sort-key="modified" :state="fileSort" first="desc" numeric data-test="sort-modified" @sort="fileSort = $event" />
+            </tr></thead>
             <tbody>
-              <tr v-for="f in found.slice(0, shown)" :key="f.path" data-test="search-row">
+              <tr v-for="f in sortedFound.slice(0, shown)" :key="f.path" data-test="search-row">
                 <td>{{ f.path.split(/[\\/]/).pop() }}<span class="path">{{ f.path }}</span></td>
                 <td class="num">{{ num(f.bytes) }}</td>
                 <td class="small">{{ f.modified === null ? '—' : date(new Date(f.modified * 1000).toISOString(), false) }}</td>
@@ -327,14 +348,14 @@ function start() {
         <table>
           <thead>
             <tr>
-              <th scope="col">{{ t('survey.cloudFolder') }}</th>
-              <th scope="col" class="num">{{ t('survey.cloudLogical') }}</th>
-              <th scope="col" class="num">{{ t('survey.cloudReal') }}</th>
-              <th scope="col" class="num">{{ t('survey.cloudPlaceholder') }}</th>
+              <SortHeader :label="t('survey.cloudFolder')" sort-key="name" :state="cloudSort" first="asc" data-test="sort-folder" @sort="cloudSort = $event" />
+              <SortHeader :label="t('survey.cloudLogical')" sort-key="logicalBytes" :state="cloudSort" first="desc" numeric data-test="sort-logical" @sort="cloudSort = $event" />
+              <SortHeader :label="t('survey.cloudReal')" sort-key="allocatedBytes" :state="cloudSort" first="desc" numeric data-test="sort-real" @sort="cloudSort = $event" />
+              <SortHeader :label="t('survey.cloudPlaceholder')" sort-key="placeholderBytes" :state="cloudSort" first="desc" numeric data-test="sort-placeholder" @sort="cloudSort = $event" />
             </tr>
           </thead>
           <tbody>
-            <tr v-for="c in report.cloud" :key="c.name">
+            <tr v-for="c in sortedCloud" :key="c.name">
               <td>{{ c.name }}</td>
               <td class="num">{{ num(c.logicalBytes) }}</td>
               <td class="num" style="font-weight: 600">{{ num(c.allocatedBytes) }}</td>

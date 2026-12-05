@@ -21,6 +21,7 @@ import { fakeUpdater, updateInfo } from '../test/fakeUpdater'
 import { approval, candidate, classification, report, runA, runCTrash, stepsA, survey, systemInfo } from '../test/fixtures'
 import { GIB } from '../domain/format'
 import { toSnapshot, type ScanSnapshot } from '../domain/history'
+import type { FileDto } from '../domain/models'
 import App from './App.vue'
 import { SYSTEM_LANGUAGES_KEY } from './i18n'
 import { volumeLabel } from './labels'
@@ -410,6 +411,158 @@ describe('Survey', () => {
     expect(wrapper.get('[data-test="start-survey"]').attributes('disabled')).toBeDefined()
     await wrapper.get('[data-test="start-survey"]').trigger('click')
     expect(gateway.runSurvey).not.toHaveBeenCalled()
+  })
+
+  // Ordenação da busca e das pastas de nuvem (ORD-CA06, ORD-CA07, ORD-CB03). Arquivos: nome, GB, modificado (s).
+  const SEARCH_FILES: Array<[string, number, number | null]> = [
+    ['zeta.iso', 3, 1_700_000_000],
+    ['alfa.iso', 1, null],
+    ['beta.iso', 4, 1_600_000_000],
+    ['gama.iso', 2, 1_650_000_000],
+    ['delta.iso', 6, 1_690_000_000],
+    ['epsilon.iso', 5, null],
+    ['teta.iso', 8, 1_500_000_000],
+    ['iota.iso', 1, 1_720_000_000],
+    ['kappa.iso', 4, 1_710_000_000],
+    ['lambda.iso', 3, 1_580_000_000],
+    ['mu.iso', 2, null],
+    ['nu.iso', 9, 1_400_000_000],
+  ]
+  // Ordem da varredura (GB desc, empates na ordem de entrada) e as demais ordens esperadas.
+  const BY_GB_DESC = ['nu.iso', 'teta.iso', 'delta.iso', 'epsilon.iso', 'beta.iso', 'kappa.iso', 'zeta.iso', 'lambda.iso', 'gama.iso', 'mu.iso', 'alfa.iso', 'iota.iso']
+  const BY_GB_ASC = ['alfa.iso', 'iota.iso', 'gama.iso', 'mu.iso', 'zeta.iso', 'lambda.iso', 'beta.iso', 'kappa.iso', 'epsilon.iso', 'delta.iso', 'teta.iso', 'nu.iso']
+  const BY_NAME_ASC = ['alfa.iso', 'beta.iso', 'delta.iso', 'epsilon.iso', 'gama.iso', 'iota.iso', 'kappa.iso', 'lambda.iso', 'mu.iso', 'nu.iso', 'teta.iso', 'zeta.iso']
+  const BY_NAME_DESC = ['zeta.iso', 'teta.iso', 'nu.iso', 'mu.iso', 'lambda.iso', 'kappa.iso', 'iota.iso', 'gama.iso', 'epsilon.iso', 'delta.iso', 'beta.iso', 'alfa.iso']
+  // Desconhecidos (null) mantêm a ordem por GB da busca (epsilon 5, mu 2, alfa 1), nas duas direções.
+  const BY_MODIFIED_DESC = ['iota.iso', 'kappa.iso', 'zeta.iso', 'delta.iso', 'gama.iso', 'beta.iso', 'lambda.iso', 'teta.iso', 'nu.iso', 'epsilon.iso', 'mu.iso', 'alfa.iso']
+  const BY_MODIFIED_ASC = ['nu.iso', 'teta.iso', 'lambda.iso', 'beta.iso', 'gama.iso', 'delta.iso', 'zeta.iso', 'kappa.iso', 'iota.iso', 'epsilon.iso', 'mu.iso', 'alfa.iso']
+
+  /** Busca com 12 arquivos (mais que a página de 10) e a ordem visível das linhas. */
+  async function searchView() {
+    const files: FileDto[] = SEARCH_FILES.map(([name, gb, modified]) => ({ path: `C:\\f\\${name}`, bytes: gb * GIB, modified }))
+    const { wrapper } = await mountApp('/', fakeGateway({ runSurvey: vi.fn(async () => ({ ...survey, topFiles: files })) }))
+    await wrapper.get('[data-test="start-survey"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-test="view-search"]').setValue(true)
+    return {
+      wrapper,
+      order: () => wrapper.findAll('[data-test="search-row"]').map((r) => r.get('.path').text().replace('C:\\f\\', '')),
+      click: (key: string) => wrapper.get(`[data-test="sort-${key}"] button`).trigger('click'),
+      more: () => wrapper.get('[data-test="search-more"]').trigger('click'),
+    }
+  }
+
+  it('busca: GB ascendente mostra os menores antes do "Mostrar mais" e segue a coluna na lista inteira (ORD-CA06, ORD-CB03)', async () => {
+    const s = await searchView()
+    expect(s.order()).toEqual(BY_GB_DESC.slice(0, 10))
+    await s.click('gb')
+    expect(s.wrapper.get('[data-test="sort-gb"]').attributes('aria-sort')).toBe('descending')
+    expect(s.order()).toEqual(BY_GB_DESC.slice(0, 10))
+    await s.click('gb')
+    expect(s.wrapper.get('[data-test="sort-gb"]').attributes('aria-sort')).toBe('ascending')
+    expect(s.order()).toEqual(['alfa.iso', 'iota.iso', 'gama.iso', 'mu.iso', 'zeta.iso', 'lambda.iso', 'beta.iso', 'kappa.iso', 'epsilon.iso', 'delta.iso'])
+    await s.more()
+    expect(s.order()).toEqual(BY_GB_ASC)
+    expect(s.wrapper.find('[data-test="search-more"]').exists()).toBe(false)
+  })
+
+  it('busca: terceiro clique em GB devolve a ordem da varredura (ORD-RN01)', async () => {
+    const s = await searchView()
+    await s.click('gb')
+    await s.click('gb')
+    await s.click('gb')
+    expect(s.wrapper.get('[data-test="sort-gb"]').attributes('aria-sort')).toBe('none')
+    await s.more()
+    expect(s.order()).toEqual(BY_GB_DESC)
+  })
+
+  it('busca: Arquivo ordena por nome, primeiro ascendente e depois descendente (ORD-CA06)', async () => {
+    const s = await searchView()
+    await s.click('file')
+    expect(s.order()).toEqual(BY_NAME_ASC.slice(0, 10))
+    await s.more()
+    expect(s.order()).toEqual(BY_NAME_ASC)
+    await s.click('file')
+    expect(s.wrapper.get('[data-test="sort-file"]').attributes('aria-sort')).toBe('descending')
+    expect(s.order()).toEqual(BY_NAME_DESC)
+  })
+
+  it('busca: Modificado ordena por data e deixa os desconhecidos (null) por último nas duas direções (ORD-CA06, ORD-RN04)', async () => {
+    const s = await searchView()
+    await s.click('modified')
+    expect(s.order()).toEqual(BY_MODIFIED_DESC.slice(0, 10))
+    await s.more()
+    expect(s.order()).toEqual(BY_MODIFIED_DESC)
+    await s.click('modified')
+    expect(s.wrapper.get('[data-test="sort-modified"]').attributes('aria-sort')).toBe('ascending')
+    expect(s.order()).toEqual(BY_MODIFIED_ASC)
+  })
+
+  /** Pasta de nuvem: lógico, real e placeholder em GB. */
+  const cloudEntry = (name: string, logicalGb: number, realGb: number, placeholderGb: number) => ({
+    key: [name],
+    name,
+    logicalBytes: logicalGb * GIB,
+    allocatedBytes: realGb * GIB,
+    placeholderBytes: placeholderGb * GIB,
+    files: 1,
+    isCloud: true,
+  })
+  // Ordem de entrada: OneDrive, Dropbox, Google Drive (diferente de qualquer ordem esperada).
+  const CLOUD = [cloudEntry('OneDrive', 60, 9, 10), cloudEntry('Dropbox', 20, 5, 15), cloudEntry('Google Drive', 40, 12, 28)]
+
+  async function cloudView() {
+    const { wrapper } = await mountApp('/', fakeGateway({ runSurvey: vi.fn(async () => ({ ...survey, cloud: CLOUD })) }))
+    await wrapper.get('[data-test="start-survey"]').trigger('click')
+    await flushPromises()
+    return {
+      wrapper,
+      order: () => wrapper.findAll('[data-test="cloud"] tbody tr').map((r) => r.findAll('td')[0]!.text()),
+      click: (key: string) => wrapper.get(`[data-test="sort-${key}"] button`).trigger('click'),
+    }
+  }
+
+  it('nuvem: Pasta ordena por nome nas duas direções e volta à ordem da varredura (ORD-CA07)', async () => {
+    const c = await cloudView()
+    expect(c.order()).toEqual(['OneDrive', 'Dropbox', 'Google Drive'])
+    await c.click('folder')
+    expect(c.order()).toEqual(['Dropbox', 'Google Drive', 'OneDrive'])
+    await c.click('folder')
+    expect(c.order()).toEqual(['OneDrive', 'Google Drive', 'Dropbox'])
+    await c.click('folder')
+    expect(c.order()).toEqual(['OneDrive', 'Dropbox', 'Google Drive'])
+  })
+
+  it('nuvem: Lógico, Real e Placeholder ordenam por GB, primeiro descendente (ORD-CA07)', async () => {
+    const c = await cloudView()
+    await c.click('logical')
+    expect(c.order()).toEqual(['OneDrive', 'Google Drive', 'Dropbox'])
+    await c.click('logical')
+    expect(c.order()).toEqual(['Dropbox', 'Google Drive', 'OneDrive'])
+    await c.click('real')
+    expect(c.order()).toEqual(['Google Drive', 'OneDrive', 'Dropbox'])
+    await c.click('real')
+    expect(c.order()).toEqual(['Dropbox', 'OneDrive', 'Google Drive'])
+    await c.click('placeholder')
+    expect(c.order()).toEqual(['Google Drive', 'Dropbox', 'OneDrive'])
+    await c.click('placeholder')
+    expect(c.order()).toEqual(['OneDrive', 'Dropbox', 'Google Drive'])
+  })
+
+  it('busca e nuvem guardam estados de ordenação separados (ORD-CA06, ORD-CA07)', async () => {
+    const files: FileDto[] = SEARCH_FILES.map(([name, gb, modified]) => ({ path: `C:\\f\\${name}`, bytes: gb * GIB, modified }))
+    const { wrapper } = await mountApp('/', fakeGateway({ runSurvey: vi.fn(async () => ({ ...survey, topFiles: files, cloud: CLOUD })) }))
+    await wrapper.get('[data-test="start-survey"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-test="view-search"]').setValue(true)
+    await wrapper.get('[data-test="sort-gb"] button').trigger('click')
+    await wrapper.get('[data-test="sort-gb"] button').trigger('click')
+    await wrapper.get('[data-test="sort-real"] button').trigger('click')
+    expect(wrapper.get('[data-test="sort-gb"]').attributes('aria-sort')).toBe('ascending')
+    expect(wrapper.get('[data-test="sort-real"]').attributes('aria-sort')).toBe('descending')
+    expect(wrapper.get('[data-test="sort-folder"]').attributes('aria-sort')).toBe('none')
+    expect(wrapper.findAll('[data-test="search-row"]').map((r) => r.get('.path').text())[0]).toBe('C:\\f\\alfa.iso')
+    expect(wrapper.findAll('[data-test="cloud"] tbody tr').map((r) => r.findAll('td')[0]!.text())[0]).toBe('Google Drive')
   })
 })
 
