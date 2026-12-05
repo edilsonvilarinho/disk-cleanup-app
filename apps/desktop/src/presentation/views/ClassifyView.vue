@@ -6,14 +6,25 @@ import { useSettingsStore } from '../../application/stores/settings'
 import type { CandidateDto, SkippedDto } from '../../domain/models'
 import { inUseGroups } from '../../domain/inUse'
 import { BUILT_IN_PRESETS, matchingPreset, presetSelection, savablePreset, type BuiltInPreset } from '../../domain/presets'
+import { sortRows, type SortState } from '../../domain/sort'
 import { TIERS } from '../../domain/selection'
 import AppIcon from '../components/AppIcon.vue'
+import SortHeader from '../components/SortHeader.vue'
 import TierBadge from '../components/TierBadge.vue'
 import { useI18n } from '../i18n'
 
 const store = useClassificationStore()
 const settings = useSettingsStore()
-const { t, txt, err, gb, num } = useI18n()
+const { t, txt, err, gb, num, locale } = useI18n()
+
+// Ordenação da tabela de candidatos: vale para todas as abas de tier e não toca a seleção (ORD-RN07).
+const sort = ref<SortState<string> | null>(null)
+const sortedVisible = computed(() =>
+  sortRows(store.visible, sort.value, (c: CandidateDto, key) => (key === 'size' ? c.sizeBytes : txt(c.label)), locale.value),
+)
+function onSort(next: SortState<string> | null) {
+  sort.value = next
+}
 
 onMounted(() => store.ensureLoaded(settings.classifyRequest, settings.minIdleDays))
 const reload = () => store.load(settings.classifyRequest, settings.minIdleDays)
@@ -197,14 +208,14 @@ function skipText(s: SkippedDto): string {
             <thead>
               <tr>
                 <th scope="col"><span class="sr-only">{{ t('classify.select') }}</span></th>
-                <th scope="col">{{ t('classify.item') }}</th>
-                <th scope="col" class="num">GB</th>
+                <SortHeader :label="t('classify.item')" sort-key="label" :state="sort" first="asc" data-test="sort-label" @sort="onSort" />
+                <SortHeader :label="t('classify.size')" sort-key="size" :state="sort" first="desc" numeric data-test="sort-size" @sort="onSort" />
                 <th scope="col">{{ t('classify.risk') }}</th>
                 <th scope="col">{{ t('classify.note2') }}</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="c in store.visible" :key="c.id" :class="{ blocked: c.blocked }" data-test="row">
+              <tr v-for="c in sortedVisible" :key="c.id" :class="{ blocked: c.blocked }" data-test="row">
                 <td>
                   <input
                     :id="`c-${c.id}`"

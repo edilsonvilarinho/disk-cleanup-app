@@ -451,6 +451,39 @@ describe('Classificação', () => {
     expect(gateway.classify).toHaveBeenCalledTimes(2)
   })
 
+  it('ordena por GB em ciclo (decrescente, crescente, ordem original), mantém a ordem ao trocar de aba e não mexe na seleção (ORD-CA04)', async () => {
+    const sized = {
+      ...classification,
+      candidates: [candidate('a-09', 'A', 0.9), candidate('a-83', 'A', 8.3), candidate('a-16', 'A', 1.6), candidate('c-05', 'C', 0.5)],
+    }
+    const { wrapper, pinia } = await mountApp('/classificacao', fakeGateway({ classify: vi.fn(async () => sized) }))
+    const store = useClassificationStore(pinia)
+    const labels = () => wrapper.findAll('[data-test="row"] label').map((l) => l.text())
+    const sizeHeader = wrapper.find('[data-test="sort-size"]')
+    expect(sizeHeader.exists()).toBe(true)
+    const selectedBefore = [...store.selected]
+    expect(labels()).toEqual(['Rótulo a-09', 'Rótulo a-83', 'Rótulo a-16'])
+
+    await sizeHeader.get('button').trigger('click')
+    expect(labels()).toEqual(['Rótulo a-83', 'Rótulo a-16', 'Rótulo a-09'])
+    expect(sizeHeader.attributes('aria-sort')).toBe('descending')
+
+    await sizeHeader.get('button').trigger('click')
+    expect(labels()).toEqual(['Rótulo a-09', 'Rótulo a-16', 'Rótulo a-83'])
+    expect(sizeHeader.attributes('aria-sort')).toBe('ascending')
+
+    await sizeHeader.get('button').trigger('click')
+    expect(labels()).toEqual(['Rótulo a-09', 'Rótulo a-83', 'Rótulo a-16'])
+    expect(sizeHeader.attributes('aria-sort')).toBe('none')
+
+    await sizeHeader.get('button').trigger('click')
+    await wrapper.get('[data-test="tab-C"]').trigger('click')
+    expect(labels()).toEqual(['Rótulo c-05'])
+    await wrapper.get('[data-test="tab-A"]').trigger('click')
+    expect(labels()).toEqual(['Rótulo a-83', 'Rótulo a-16', 'Rótulo a-09'])
+    expect(store.selected).toEqual(selectedBefore)
+  })
+
   it('mostra tier sem candidatos', async () => {
     const { wrapper } = await mountApp('/classificacao')
     await wrapper.get('[data-test="tab-B"]').trigger('click')
