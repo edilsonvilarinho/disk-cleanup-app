@@ -1510,6 +1510,17 @@ describe('Histórico', () => {
     expect(range()).toBe('21–25 de 25')
     expect(page()).toBe('Página 3 de 3')
     expect(wrapper.get('[data-test="history-next"]').attributes('disabled')).toBeDefined()
+
+    await wrapper.get('[data-test="history-prev"]').trigger('click')
+    expect(files()).toEqual(['15', '14', '13', '12', '11', '10', '9', '8', '7', '6'])
+    expect(range()).toBe('11–20 de 25')
+    expect(page()).toBe('Página 2 de 3')
+
+    await wrapper.get('[data-test="history-prev"]').trigger('click')
+    expect(files()).toEqual(['25', '24', '23', '22', '21', '20', '19', '18', '17', '16'])
+    expect(range()).toBe('1–10 de 25')
+    expect(page()).toBe('Página 1 de 3')
+    expect(wrapper.get('[data-test="history-prev"]').attributes('disabled')).toBeDefined()
   })
 
   it('com 10 varreduras mostra uma página e nenhum pager', async () => {
