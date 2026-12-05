@@ -37,12 +37,15 @@ Textos (pt / en):
 |---|---|---|
 | `depth1Option` | 1 nível · pastas da raiz | 1 level · root folders |
 | `depth2Option` | 2 níveis · raiz e subpastas | 2 levels · root and subfolders |
-| `depthHint1` | Mede cada pasta direto em {root}. | Measures each folder directly under {root}. |
-| `depthHint2` | Mede cada pasta em {root} e também as subpastas de cada uma. | Measures each folder under {root} and also each one's subfolders. |
+| `depthHint1` | Mede cada pasta direto {where}. | Measures each folder directly {where}. |
+| `depthHint2` | Mede cada pasta {where} e também as subpastas de cada uma. | Measures each folder {where} and also each one's subfolders. |
+| `depthWhere` | em {root} | under {root} |
+| `depthRootFallback` | na raiz do volume | under the volume root |
 | `depthHintProfile` | O disco inteiro é lido nos dois casos; muda só o detalhe. A pasta do usuário é sempre detalhada. | The whole disk is read either way; only the detail changes. Your user folder is always detailed. |
 
-`{root}`: a raiz do volume que será varrido (na Varredura) ou do volume do sistema (`system.info.volumeRoot`)
-nas Configurações; sem valor conhecido, "a raiz do volume" / "the volume root" (chave `survey.depthRootFallback`).
+`{where}` = `depthWhere` com `{root}` = a raiz do volume que será varrido (na Varredura) ou do volume do sistema
+(`system.info.volumeRoot`) nas Configurações; sem raiz conhecida, `{where}` = `depthRootFallback` (a preposição
+fica dentro da chave: "em C:\", "na raiz do volume"; nunca "em a raiz").
 
 ## Regras
 
