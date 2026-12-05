@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useHistoryStore } from '../../application/stores/history'
 import { forecastFull, FORECAST_MIN_SCANS, FORECAST_MIN_SPAN_DAYS } from '../../domain/forecast'
 import { DETAIL_LIMIT, DIFF_LIMIT, HISTORY_LIMIT, largestEntries } from '../../domain/history'
+import { HISTORY_PAGE_SIZE, paginate } from '../../domain/paginate'
 import BarList from '../components/BarList.vue'
 import DiffList from '../components/DiffList.vue'
 import KpiCard from '../components/KpiCard.vue'
@@ -23,6 +24,9 @@ const previous = computed(() => history.previous)
 const rows = computed(() =>
   snapshots.value.map((s, i) => ({ s, delta: i > 0 ? s.usedBytes - snapshots.value[i - 1]!.usedBytes : null })).reverse(),
 )
+/** Página pedida pelo usuário; a tela sempre lê `paged.page` (já limitada a [1, pages]). */
+const page = ref(1)
+const paged = computed(() => paginate(rows.value, page.value, HISTORY_PAGE_SIZE))
 const points = computed(() => snapshots.value.map((s) => ({ id: s.id, at: s.at, usedBytes: s.usedBytes })))
 /** Disco cheio no ritmo das varreduras recentes do mesmo volume (nunca uma data exata). */
 const forecast = computed(() => forecastFull(snapshots.value))
@@ -67,6 +71,21 @@ function pick(side: 'from' | 'to', event: Event) {
 function clearAll() {
   history.clear()
   confirming.value = false
+  page.value = 1
+}
+
+function prevPage() {
+  page.value = paged.value.page - 1
+}
+
+function nextPage() {
+  page.value = paged.value.page + 1
+}
+
+function removeScan(id: string) {
+  history.remove(id)
+  // PAG-RN04: excluir a última linha da última página leva à página anterior existente.
+  page.value = paged.value.page
 }
 </script>
 
@@ -226,7 +245,7 @@ function clearAll() {
             </tr>
           </thead>
           <TransitionGroup tag="tbody" name="list">
-            <tr v-for="row in rows" :key="row.s.id" :class="{ current: row.s.id === detail.id }" data-test="history-row">
+            <tr v-for="row in paged.items" :key="row.s.id" :class="{ current: row.s.id === detail.id }" data-test="history-row">
               <td class="date">
                 {{ date(row.s.at) }}
                 <span v-if="row.s.id === detail.id" class="tag">{{ t('history.tagDetail') }}</span>
@@ -243,7 +262,7 @@ function clearAll() {
                 <button type="button" class="btn" data-test="view-scan" :aria-label="t('history.viewLabel', { date: date(row.s.at) })" @click="inspect(row.s.id, true)">
                   {{ t('history.view') }}
                 </button>
-                <button type="button" class="btn" data-test="remove-scan" :aria-label="t('history.removeLabel', { date: date(row.s.at) })" @click="history.remove(row.s.id)">
+                <button type="button" class="btn" data-test="remove-scan" :aria-label="t('history.removeLabel', { date: date(row.s.at) })" @click="removeScan(row.s.id)">
                   {{ t('history.remove') }}
                 </button>
               </td>
@@ -251,6 +270,14 @@ function clearAll() {
           </TransitionGroup>
         </table>
       </div>
+      <nav v-if="paged.pages > 1" class="pager" :aria-label="t('history.pager')" data-test="history-pager">
+        <span class="small muted" data-test="history-range">{{ t('history.pageRange', { from: paged.from, to: paged.to, total: paged.total }) }}</span>
+        <div class="pager-ctrl">
+          <button type="button" class="btn" data-test="history-prev" :disabled="paged.page === 1" @click="prevPage">{{ t('history.prev') }}</button>
+          <span class="small muted page-label" aria-live="polite" data-test="history-page">{{ t('history.pageOf', { k: paged.page, n: paged.pages }) }}</span>
+          <button type="button" class="btn" data-test="history-next" :disabled="paged.page === paged.pages" @click="nextPage">{{ t('history.next') }}</button>
+        </div>
+      </nav>
     </section>
   </template>
 </template>

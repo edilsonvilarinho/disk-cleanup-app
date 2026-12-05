@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ajustes #19 · Paginação do histórico — Disk Cleanup</title>
+<script>(function(){var m;try{m=localStorage.getItem('dc-theme-mode')}catch(e){}if(!m||m==='system')m=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',m)})();</script>
+<link rel="stylesheet" href="../../../apps/desktop/src/styles/app.css">
+<style>
+  /* ---------- Barra do protótipo (fora da tela do app) ---------- */
+  .proto-bar { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 10px 16px; background: var(--surface-2); border-bottom: 1px solid var(--border); }
+  .proto-bar .pb-title { margin-right: auto; }
+  .proto-bar .pb-group { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .proto-bar .btn { min-height: 30px; padding: 0 10px; font-size: 12px; }
+  .proto-bar .btn[aria-pressed="true"] { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); font-weight: 600; }
+
+  /* ---------- Paginação da tabela de varreduras ---------- */
+  .hist-table td.date { white-space: nowrap; }
+  .pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+  .pager[hidden] { display: none; }
+  .pager-ctrl { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .pager-ctrl .btn { min-height: 32px; }
+  .pager-ctrl .page-label { white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="proto-bar" role="toolbar" aria-label="Controles do protótipo">
+  <span class="label-caps pb-title">Protótipo #19 · Histórico com paginação</span>
+  <div class="pb-group" aria-label="Tema">
+    <button type="button" class="btn" id="theme-light" aria-pressed="false">Claro</button>
+    <button type="button" class="btn" id="theme-dark" aria-pressed="false">Escuro</button>
+  </div>
+  <div class="pb-group" aria-label="Estado da tabela">
+    <button type="button" class="btn" id="state-25" aria-pressed="true">25 varreduras</button>
+    <button type="button" class="btn" id="state-10" aria-pressed="false">10 varreduras</button>
+  </div>
+</div>
+
+<div class="layout">
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-text"><span class="brand-name">Disk Cleanup</span><span class="small muted">Limpeza com aprovação</span></span></div>
+    <nav class="nav" aria-label="Seções">
+      <a href="#">Limpeza</a>
+      <a href="#" aria-current="page">Histórico</a>
+      <a href="#">Configurações</a>
+    </nav>
+  </aside>
+
+  <main class="main">
+    <div class="container">
+      <header class="page-head">
+        <div class="titles">
+          <span class="label-caps">Análise · somente leitura</span>
+          <h1>Histórico de varreduras</h1>
+        </div>
+        <div class="actions">
+          <span class="small muted" id="stored">Salvo neste computador · últimas 25 varreduras</span>
+        </div>
+      </header>
+
+      <section class="card">
+        <h2>Varreduras</h2>
+        <div class="table-wrap">
+          <table class="hist-table">
+            <thead>
+              <tr>
+                <th scope="col">Data</th>
+                <th scope="col">Profundidade</th>
+                <th scope="col" class="num">Usado</th>
+                <th scope="col" class="num">Livre</th>
+                <th scope="col" class="num">Δ usado</th>
+                <th scope="col" class="num">Arquivos</th>
+                <th scope="col" class="num">Duração</th>
+                <th scope="col"><span class="sr-only">Ações</span></th>
+              </tr>
+            </thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+        <nav class="pager" id="pager" aria-label="Paginação das varreduras">
+          <span class="small muted" id="range"></span>
+          <div class="pager-ctrl">
+            <button type="button" class="btn" id="prev">Anterior</button>
+            <span class="small muted page-label" id="page-label"></span>
+            <button type="button" class="btn" id="next">Próxima</button>
+          </div>
+        </nav>
+      </section>
+    </div>
+  </main>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* Varreduras de exemplo, da mais recente para a mais antiga.
+     Campos: data, profundidade, usado (GB), livre (GB), Δ usado vs. anterior, arquivos, duração. */
+  var ALL = [
+    ['05/12/2026 09:41', '2 níveis', '214,2', '293,7', '+4,6', '1.284.903', '4m 12s'],
+    ['04/12/2026 18:05', '2 níveis', '209,6', '298,3', '−1,7', '1.281.377', '4m 05s'],
+    ['03/12/2026 10:22', '2 níveis', '211,3', '296,6', '+5,5', '1.279.640', '4m 11s'],
+    ['02/12/2026 17:50', '1 nível', '205,8', '302,1', '−0,6', '1.270.218', '3m 58s'],
+    ['01/12/2026 09:15', '2 níveis', '206,4', '301,5', '+3,3', '1.268.912', '4m 02s'],
+    ['28/11/2026 19:30', '2 níveis', '203,1', '304,8', '+1,4', '1.262.004', '3m 47s'],
+    ['27/11/2026 08:48', '2 níveis', '201,7', '306,2', '+2,8', '1.258.731', '3m 51s'],
+    ['25/11/2026 14:02', '1 nível', '198,9', '309,0', '−0,6', '1.251.166', '3m 39s'],
+    ['24/11/2026 10:10', '2 níveis', '199,5', '308,4', '+4,3', '1.249.880', '3m 44s'],
+    ['22/11/2026 16:44', '2 níveis', '195,2', '312,7', '+2,4', '1.240.415', '3m 33s'],
+    ['21/11/2026 09:00', '2 níveis', '192,8', '315,1', '+2,7', '1.236.092', '3m 29s'],
+    ['19/11/2026 11:35', '2 níveis', '190,1', '317,8', '+1,5', '1.231.550', '3m 36s'],
+    ['18/11/2026 20:12', '1 nível', '188,6', '319,3', '+3,6', '1.226.318', '3m 21s'],
+    ['16/11/2026 09:27', '2 níveis', '185,0', '322,9', '+3,6', '1.219.704', '3m 18s'],
+    ['14/11/2026 15:58', '2 níveis', '181,4', '326,5', '−2,5', '1.214.877', '3m 24s'],
+    ['13/11/2026 08:30', '2 níveis', '183,9', '324,0', '+4,7', '1.209.463', '3m 12s'],
+    ['11/11/2026 13:21', '2 níveis', '179,2', '328,7', '+2,4', '1.203.128', '3m 15s'],
+    ['09/11/2026 10:05', '2 níveis', '176,8', '331,1', '+2,8', '1.198.640', '3m 07s'],
+    ['07/11/2026 18:40', '1 nível', '174,0', '333,9', '+3,4', '1.192.086', '3m 02s'],
+    ['06/11/2026 09:12', '2 níveis', '170,6', '337,3', '+2,3', '1.186.912', '3m 09s'],
+    ['04/11/2026 12:50', '2 níveis', '168,3', '339,6', '+2,4', '1.181.205', '2m 56s'],
+    ['02/11/2026 10:00', '2 níveis', '165,9', '342,0', '+3,2', '1.176.358', '2m 51s'],
+    ['31/10/2026 16:25', '2 níveis', '162,7', '345,2', '+2,6', '1.170.742', '2m 48s'],
+    ['30/10/2026 09:33', '2 níveis', '160,1', '347,8', '+3,1', '1.166.019', '2m 44s'],
+    ['28/10/2026 11:47', '2 níveis', '157,0', '350,9', '—', '1.160.877', '2m 39s']
+  ];
+  var PAGE_SIZE = 10;
+
+  var scans = ALL.slice();
+  var page = 1;
+  var rowsEl = document.getElementById('rows');
+  var pagerEl = document.getElementById('pager');
+  var rangeEl = document.getElementById('range');
+  var pageLabelEl = document.getElementById('page-label');
+  var prevEl = document.getElementById('prev');
+  var nextEl = document.getElementById('next');
+  var storedEl = document.getElementById('stored');
+
+  function totalPages() {
+    return Math.max(1, Math.ceil(scans.length / PAGE_SIZE));
+  }
+
+  function cell(text, cls) {
+    var td = document.createElement('td');
+    if (cls) td.className = cls;
+    td.textContent = text;
+    return td;
+  }
+
+  function actionsCell(index) {
+    var td = document.createElement('td');
+    td.className = 'row-actions';
+    var view = document.createElement('button');
+    view.type = 'button';
+    view.className = 'btn';
+    view.textContent = 'Ver';
+    var remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'btn';
+    remove.textContent = 'Excluir';
+    remove.setAttribute('data-test', 'remove-scan');
+    remove.addEventListener('click', function () {
+      scans.splice(index, 1);
+      if (page > totalPages()) page = totalPages();
+      render();
+    });
+    td.appendChild(view);
+    td.appendChild(remove);
+    return td;
+  }
+
+  function render() {
+    var total = scans.length;
+    var pages = totalPages();
+    var start = (page - 1) * PAGE_SIZE;
+    var end = Math.min(start + PAGE_SIZE, total);
+
+    rowsEl.innerHTML = '';
+    for (var i = start; i < end; i++) {
+      var s = scans[i];
+      var tr = document.createElement('tr');
+      tr.setAttribute('data-test', 'history-row');
+      tr.appendChild(cell(s[0], 'date'));
+      tr.appendChild(cell(s[1], 'small'));
+      tr.appendChild(cell(s[2], 'num'));
+      tr.appendChild(cell(s[3], 'num'));
+      tr.appendChild(cell(s[4], 'num'));
+      tr.appendChild(cell(s[5], 'num'));
+      tr.appendChild(cell(s[6], 'num muted'));
+      tr.appendChild(actionsCell(i));
+      rowsEl.appendChild(tr);
+    }
+
+    storedEl.textContent = 'Salvo neste computador · últimas ' + total + ' varreduras';
+
+    if (total <= PAGE_SIZE) {
+      pagerEl.hidden = true;
+      return;
+    }
+    pagerEl.hidden = false;
+    rangeEl.textContent = (start + 1) + '–' + end + ' de ' + total;
+    pageLabelEl.textContent = 'Página ' + page + ' de ' + pages;
+    prevEl.disabled = page === 1;
+    nextEl.disabled = page === pages;
+  }
+
+  prevEl.addEventListener('click', function () {
+    if (page > 1) { page -= 1; render(); }
+  });
+  nextEl.addEventListener('click', function () {
+    if (page < totalPages()) { page += 1; render(); }
+  });
+
+  function setState(id) {
+    document.getElementById('state-25').setAttribute('aria-pressed', String(id === 25));
+    document.getElementById('state-10').setAttribute('aria-pressed', String(id === 10));
+    scans = ALL.slice(0, id);
+    page = 1;
+    render();
+  }
+  document.getElementById('state-25').addEventListener('click', function () { setState(25); });
+  document.getElementById('state-10').addEventListener('click', function () { setState(10); });
+
+  function setTheme(mode) {
+    document.documentElement.setAttribute('data-theme', mode);
+    document.getElementById('theme-light').setAttribute('aria-pressed', String(mode === 'light'));
+    document.getElementById('theme-dark').setAttribute('aria-pressed', String(mode === 'dark'));
+  }
+  document.getElementById('theme-light').addEventListener('click', function () { setTheme('light'); });
+  document.getElementById('theme-dark').addEventListener('click', function () { setTheme('dark'); });
+
+  setTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light');
+  render();
+})();
+</script>
+</body>
+</html>
