@@ -10,6 +10,7 @@ import { gatewayPlugin } from '../application/gatewayPlugin'
 import { historyPlugin, memoryHistoryStorage, type HistoryStorage } from '../application/history'
 import { settingsPlugin, type Settings } from '../application/settings'
 import { useClassificationStore } from '../application/stores/classification'
+import { useExecutionStore } from '../application/stores/execution'
 import { usePlanStore } from '../application/stores/plan'
 import { useReleaseNotesStore } from '../application/stores/releaseNotes'
 import { useSettingsStore } from '../application/stores/settings'
@@ -18,6 +19,7 @@ import { updaterPlugin, type UpdaterPort } from '../application/updater'
 import { fakeBackground } from '../test/fakeBackground'
 import { fakeGateway } from '../test/fakeGateway'
 import { fakeUpdater, updateInfo } from '../test/fakeUpdater'
+import type { ItemResultDto } from '../domain/models'
 import { approval, candidate, classification, report, runA, runCTrash, stepsA, survey, systemInfo } from '../test/fixtures'
 import { GIB } from '../domain/format'
 import { toSnapshot, type ScanSnapshot } from '../domain/history'
@@ -1101,6 +1103,158 @@ describe('Execução', () => {
       fakeGateway({ previewTier: vi.fn(async () => Promise.reject(new Error('nenhum plano aprovado'))) }),
     )
     expect(failing.wrapper.get('[data-test="execute-error"]').text()).toContain('nenhum plano aprovado')
+  })
+
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const stepsOf = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      ...stepsA[0]!,
+      id: `s${pad(i)}`,
+      label: { pt: `Item ${pad(i)}`, en: `Item ${pad(i)}` },
+    }))
+  const resultOf = (i: number, status: ItemResultDto['status']): ItemResultDto => ({
+    id: `s${pad(i)}`,
+    label: { pt: `Item ${pad(i)}`, en: `Item ${pad(i)}` },
+    tier: 'A',
+    estimatedBytes: 1024 ** 3,
+    freedBytes: 1024 ** 3,
+    status,
+    cause: null,
+    trashedBytes: 0,
+  })
+
+  it('EXL-CA02: em execução mostra resumo, item atual e lista compacta; ver todos abre a lista inteira', async () => {
+    const ctx = await executeScreen()
+    const { wrapper } = ctx
+    const exec = useExecutionStore(ctx.pinia)
+    exec.previews.A = stepsOf(20)
+    exec.running = 'A'
+    exec.live = {
+      ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`s${pad(i)}`, resultOf(i, 'ok')])),
+      s12: resultOf(12, 'partial'),
+      s13: 'running',
+    }
+    await flushPromises()
+
+    const summary = wrapper.get('[data-test="exec-summary"]').text()
+    expect(summary).toContain('ok 12')
+    expect(summary).toContain('parcial 1')
+    expect(summary).toContain('na fila 6')
+    expect(summary).toContain('rodando 1')
+    expect(wrapper.get('[data-test="exec-now"]').text()).toBe('Agora: Item 13')
+    // Compacta: running, parcial e os 5 ok mais recentes (s07..s11); fila descartada.
+    expect(wrapper.findAll('[data-test="running"] li')).toHaveLength(7)
+    expect(wrapper.get('[data-test="running"]').text()).not.toContain('Item 14')
+    expect(wrapper.get('[data-test="show-all"]').text()).toBe('Ver todos (20)')
+
+    await wrapper.get('[data-test="show-all"]').trigger('click')
+    expect(wrapper.findAll('[data-test="running"] li')).toHaveLength(20)
+    expect(wrapper.get('[data-test="running"]').text()).toContain('Item 19')
+    expect(wrapper.get('[data-test="show-all"]').text()).toBe('Mostrar menos')
+    expect(wrapper.find('.exec-scroll').exists()).toBe(true)
+
+    await wrapper.get('[data-test="show-all"]').trigger('click')
+    expect(wrapper.findAll('[data-test="running"] li')).toHaveLength(7)
+  })
+
+  it('EXL-CA03: tier concluído com 68 itens mostra pendentes e contagem ok oculta; ver todos mostra os 68', async () => {
+    const ctx = await executeScreen()
+    const { wrapper } = ctx
+    const exec = useExecutionStore(ctx.pinia)
+    exec.runs.A = {
+      ...runA,
+      items: Array.from({ length: 68 }, (_, i) => resultOf(i, i < 64 ? 'ok' : 'partial')),
+    }
+    await flushPromises()
+    await wrapper.findAll('[data-test="stage"]')[0]!.get('button').trigger('click')
+
+    expect(wrapper.findAll('[data-test="result"]')).toHaveLength(4)
+    expect(wrapper.get('[data-test="ok-hidden"]').text()).toContain('64 itens ok ocultos')
+    expect(wrapper.get('[data-test="show-all"]').text()).toBe('Ver todos (68)')
+
+    await wrapper.get('[data-test="show-all"]').trigger('click')
+    expect(wrapper.findAll('[data-test="result"]')).toHaveLength(68)
+    expect(wrapper.get('[data-test="show-all"]').text()).toBe('Mostrar menos')
+
+    await wrapper.get('[data-test="show-all"]').trigger('click')
+    expect(wrapper.findAll('[data-test="result"]')).toHaveLength(4)
+  })
+
+  it('EXL-CA04: mais de 8 passos da vez mostram 8 com ver todos; 8 passos não mostram botão', async () => {
+    const ctx = await executeScreen()
+    const { wrapper } = ctx
+    useExecutionStore(ctx.pinia).previews.A = stepsOf(30)
+    await flushPromises()
+    expect(wrapper.findAll('[data-test="step"]')).toHaveLength(8)
+    expect(wrapper.get('[data-test="show-all"]').text()).toBe('Ver todos (30)')
+
+    await wrapper.get('[data-test="show-all"]').trigger('click')
+    expect(wrapper.findAll('[data-test="step"]')).toHaveLength(30)
+    expect(wrapper.get('[data-test="show-all"]').text()).toBe('Mostrar menos')
+
+    const small = await executeScreen()
+    useExecutionStore(small.pinia).previews.A = stepsOf(8)
+    await flushPromises()
+    expect(small.wrapper.findAll('[data-test="step"]')).toHaveLength(8)
+    expect(small.wrapper.find('[data-test="show-all"]').exists()).toBe(false)
+  })
+
+  it('EXL-CB01: tier de um único item não mostra resumo nem ver todos', async () => {
+    const ctx = await executeScreen()
+    const { wrapper } = ctx
+    const exec = useExecutionStore(ctx.pinia)
+    exec.previews.A = stepsOf(1)
+    exec.running = 'A'
+    exec.live = { s00: 'running' }
+    await flushPromises()
+    expect(wrapper.find('[data-test="exec-summary"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="show-all"]').exists()).toBe(false)
+    expect(wrapper.findAll('[data-test="running"] li')).toHaveLength(1)
+
+    exec.runs.A = { ...runA, items: [resultOf(0, 'ok')] }
+    exec.running = null
+    exec.live = {}
+    await flushPromises()
+    await wrapper.findAll('[data-test="stage"]')[0]!.get('button').trigger('click')
+    expect(wrapper.find('[data-test="exec-summary"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="show-all"]').exists()).toBe(false)
+    expect(wrapper.findAll('[data-test="result"]')).toHaveLength(1)
+  })
+
+  it('EXL-CB02: tier concluído só com itens ok mostra resumo, nenhuma linha e ver todos', async () => {
+    const ctx = await executeScreen()
+    const { wrapper } = ctx
+    useExecutionStore(ctx.pinia).runs.A = {
+      ...runA,
+      items: Array.from({ length: 68 }, (_, i) => resultOf(i, 'ok')),
+    }
+    await flushPromises()
+    await wrapper.findAll('[data-test="stage"]')[0]!.get('button').trigger('click')
+
+    expect(wrapper.get('[data-test="exec-summary"]').text()).toContain('ok 68')
+    expect(wrapper.findAll('[data-test="result"]')).toHaveLength(0)
+    expect(wrapper.get('[data-test="ok-hidden"]').text()).toContain('68 itens ok ocultos')
+    expect(wrapper.get('[data-test="show-all"]').text()).toBe('Ver todos (68)')
+  })
+
+  it('EXL-CB03: ver todos aberto continua aberto quando o tier conclui', async () => {
+    const ctx = await executeScreen()
+    const { wrapper } = ctx
+    const exec = useExecutionStore(ctx.pinia)
+    exec.previews.A = stepsOf(20)
+    exec.running = 'A'
+    exec.live = { s00: 'running' }
+    await flushPromises()
+    await wrapper.get('[data-test="show-all"]').trigger('click')
+    expect(wrapper.findAll('[data-test="running"] li')).toHaveLength(20)
+
+    exec.runs.A = { ...runA, items: Array.from({ length: 20 }, (_, i) => resultOf(i, 'ok')) }
+    exec.running = null
+    exec.live = {}
+    await flushPromises()
+    expect(wrapper.get('[data-test="show-all"]').text()).toBe('Mostrar menos')
+    expect(wrapper.findAll('[data-test="result"]')).toHaveLength(20)
+    expect(wrapper.findAll('[data-test="stage"]')[0]!.attributes('data-open')).toBe('true')
   })
 })
 

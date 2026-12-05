@@ -4,6 +4,8 @@ import { useExecutionStore } from '../../application/stores/execution'
 import { usePlanStore } from '../../application/stores/plan'
 import { useSystemStore } from '../../application/stores/system'
 import type { ItemResultDto, ItemStatus, StepDto, Tier } from '../../domain/models'
+import { compactRunning, countStates, PREVIEW_LIMIT, RECENT_OK, splitResults } from '../../domain/execList'
+import type { LiveState } from '../../domain/execList'
 import TierBadge from '../components/TierBadge.vue'
 import { useI18n } from '../i18n'
 
@@ -18,8 +20,12 @@ const estimate = computed(() => steps.value.reduce((sum, s) => sum + s.estimated
 const runningSteps = computed(() => (exec.running ? (exec.previews[exec.running] ?? []) : []))
 /** Tiers concluídos abertos pelo usuário; o atual e o em execução ficam sempre abertos. */
 const opened = ref<Partial<Record<Tier, boolean>>>({})
+/** Ver todos por tier: lista inteira aberta. Não é zerado quando o tier conclui (EXL-CB03). */
+const showAll = ref<Partial<Record<Tier, boolean>>>({})
 
 const TONE: Record<ItemStatus, string> = { ok: 'ok', partial: 'warn', skipped: 'neutral', failed: 'err' }
+const STATE_TONE: Record<LiveState, string> = { queued: 'neutral', running: 'info', ...TONE }
+const SUMMARY_ORDER: LiveState[] = ['ok', 'partial', 'skipped', 'failed', 'queued', 'running']
 
 type RowState = 'done' | 'running' | 'current' | 'waiting'
 
@@ -64,6 +70,70 @@ function liveLabel(step: StepDto): string {
   const state = liveState(step.id)
   if (state === 'queued') return t('execute.liveQueued')
   return state === 'running' ? t('execute.liveRunning') : t(`status.${state}`)
+}
+
+const runningStates = computed<LiveState[]>(() => runningSteps.value.map((s) => liveState(s.id)))
+const runningRows = computed(() => runningSteps.value.map((s) => ({ row: s, state: liveState(s.id) })))
+const runningNow = computed(() => runningSteps.value.find((s) => liveState(s.id) === 'running'))
+
+function stateLabel(state: LiveState): string {
+  if (state === 'queued') return t('execute.queued')
+  return state === 'running' ? t('execute.liveRunning') : t(`status.${state}`)
+}
+
+/** Uma pill por estado com contagem > 0, na ordem do resumo. */
+function summaryOf(states: readonly LiveState[]): { state: LiveState; n: number; label: string; tone: string }[] {
+  const counts = countStates(states)
+  return SUMMARY_ORDER.filter((state) => counts[state] > 0).map((state) => ({
+    state,
+    n: counts[state],
+    label: stateLabel(state),
+    tone: STATE_TONE[state],
+  }))
+}
+
+function doneStates(tier: Tier): ItemStatus[] {
+  return (exec.runs[tier]?.items ?? []).map((item) => item.status)
+}
+
+function isShowAll(tier: Tier): boolean {
+  return !!showAll.value[tier]
+}
+
+/** Abrir ou fechar a lista inteira; a linha fica aberta junto (ao concluir, o tier continua aberto). */
+function toggleShowAll(tier: Tier) {
+  showAll.value = { ...showAll.value, [tier]: !showAll.value[tier] }
+  opened.value = { ...opened.value, [tier]: true }
+}
+
+/** Linhas do tier na lista atual (execução, concluído ou da vez); aguardando = 0. */
+function rowCount(tier: Tier): number {
+  const run = exec.runs[tier]
+  if (run) return run.items.length
+  const state = rowState(tier)
+  if (state === 'running') return runningSteps.value.length
+  if (state === 'current') return steps.value.length
+  return 0
+}
+
+/** Em execução: fechada e com mais de PREVIEW_LIMIT passos, mostra a lista compacta; senão, todos. */
+function visibleRunning(tier: Tier): StepDto[] {
+  if (isShowAll(tier) || runningSteps.value.length <= PREVIEW_LIMIT) return runningSteps.value
+  return compactRunning(runningRows.value, RECENT_OK)
+}
+
+/** Da vez: fechada e com mais de PREVIEW_LIMIT passos, só a prévia. */
+function visibleSteps(tier: Tier): StepDto[] {
+  const list = exec.previews[tier] ?? []
+  return isShowAll(tier) || list.length <= PREVIEW_LIMIT ? list : list.slice(0, PREVIEW_LIMIT)
+}
+
+/** Concluído: fechada e com mais de PREVIEW_LIMIT itens, só o que pede atenção; os ok viram contagem. */
+function resultRows(tier: Tier): { rows: ItemResultDto[]; okHidden: number } {
+  const items = exec.runs[tier]?.items ?? []
+  if (isShowAll(tier) || items.length <= PREVIEW_LIMIT) return { rows: items, okHidden: 0 }
+  const { attention, ok } = splitResults(items)
+  return { rows: attention, okHidden: ok.length }
 }
 
 /** Item que foi para a Lixeira mostra o que moveu; os demais, o espaço medido. */
@@ -262,38 +332,59 @@ onMounted(async () => {
         <div class="grp-body" :inert="!isOpen(tier)">
           <div>
             <div class="xrow-inner">
-              <TransitionGroup v-if="rowState(tier) === 'running'" tag="ul" name="list" class="exec-list" data-test="running">
-                <li v-for="s in runningSteps" :key="s.id" class="exec-item" :class="liveState(s.id)">
-                  <span class="exec-ico" aria-hidden="true">
-                    <span class="ring" />
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7" /></svg>
-                  </span>
-                  <span class="exec-name">{{ txt(s.label) }}<span class="exec-st small muted">{{ liveLabel(s) }}</span></span>
-                  <span class="num small">{{ liveFreed(s) }}</span>
-                </li>
-              </TransitionGroup>
+              <template v-if="rowState(tier) === 'running'">
+                <div v-if="runningSteps.length > 1" class="exec-summary" data-test="exec-summary">
+                  <span v-for="p in summaryOf(runningStates)" :key="p.state" class="pill" :class="p.tone">{{ p.label }} {{ p.n }}</span>
+                </div>
+                <p v-if="runningNow" class="small exec-now" data-test="exec-now">{{ t('execute.now', { item: txt(runningNow.label) }) }}</p>
+                <div :class="{ 'exec-scroll': isShowAll(tier) }">
+                  <TransitionGroup tag="ul" name="list" class="exec-list" data-test="running">
+                    <li v-for="s in visibleRunning(tier)" :key="s.id" class="exec-item" :class="liveState(s.id)">
+                      <span class="exec-ico" aria-hidden="true">
+                        <span class="ring" />
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7" /></svg>
+                      </span>
+                      <span class="exec-name">{{ txt(s.label) }}<span class="exec-st small muted">{{ liveLabel(s) }}</span></span>
+                      <span class="num small">{{ liveFreed(s) }}</span>
+                    </li>
+                  </TransitionGroup>
+                </div>
+              </template>
               <template v-else-if="exec.runs[tier]">
                 <p class="small muted">{{ t('execute.freeRange', { before: gb(exec.runs[tier]!.freeBeforeBytes), after: gb(exec.runs[tier]!.freeAfterBytes) }) }}</p>
-                <ul class="res-list">
-                  <li v-for="item in exec.runs[tier]!.items" :key="item.id" data-test="result">
-                    <span class="pill" :class="TONE[item.status]"><span class="dot" />{{ t(`status.${item.status}`) }}</span>
-                    <span class="gi-name">{{ txt(item.label) }}<span v-if="item.cause" class="gi-path">{{ causeText(item) }}</span></span>
-                    <span class="num">{{ resultValue(item) }}</span>
-                  </li>
-                </ul>
+                <div v-if="exec.runs[tier]!.items.length > 1" class="exec-summary" data-test="exec-summary">
+                  <span v-for="p in summaryOf(doneStates(tier))" :key="p.state" class="pill" :class="p.tone">{{ p.label }} {{ p.n }}</span>
+                </div>
+                <div :class="{ 'exec-scroll': isShowAll(tier) }">
+                  <ul class="res-list">
+                    <li v-for="item in resultRows(tier).rows" :key="item.id" data-test="result">
+                      <span class="pill" :class="TONE[item.status]"><span class="dot" />{{ t(`status.${item.status}`) }}</span>
+                      <span class="gi-name">{{ txt(item.label) }}<span v-if="item.cause" class="gi-path">{{ causeText(item) }}</span></span>
+                      <span class="num">{{ resultValue(item) }}</span>
+                    </li>
+                  </ul>
+                </div>
               </template>
               <template v-else-if="rowState(tier) === 'current'">
                 <p class="small muted">{{ t('execute.dryRunNote') }}</p>
-                <ul class="grp-items">
-                  <li v-for="s in steps" :key="s.id" data-test="step">
-                    <span class="gi-name">{{ txt(s.label) }}<span class="gi-path">{{ s.kind === 'trash' ? t('classify.trashOlder', { n: s.target }) : s.target }}</span></span>
-                    <span class="mono small muted">{{ s.kind }}</span>
-                    <span class="small muted">{{ s.disposal ? t(s.disposal === 'trash' ? 'execute.disposalTrash' : 'execute.disposalPermanent') : '' }}</span>
-                    <span class="num">{{ num(s.estimatedBytes) }}</span>
-                  </li>
-                </ul>
+                <div :class="{ 'exec-scroll': isShowAll(tier) }">
+                  <ul class="grp-items">
+                    <li v-for="s in visibleSteps(tier)" :key="s.id" data-test="step">
+                      <span class="gi-name">{{ txt(s.label) }}<span class="gi-path">{{ s.kind === 'trash' ? t('classify.trashOlder', { n: s.target }) : s.target }}</span></span>
+                      <span class="mono small muted">{{ s.kind }}</span>
+                      <span class="small muted">{{ s.disposal ? t(s.disposal === 'trash' ? 'execute.disposalTrash' : 'execute.disposalPermanent') : '' }}</span>
+                      <span class="num">{{ num(s.estimatedBytes) }}</span>
+                    </li>
+                  </ul>
+                </div>
               </template>
               <p v-else class="small muted">{{ t('execute.waitingNote') }}</p>
+              <div v-if="rowCount(tier) > PREVIEW_LIMIT" class="exec-more">
+                <span v-if="resultRows(tier).okHidden > 0" class="small muted" data-test="ok-hidden">{{ t('execute.okHidden', { n: resultRows(tier).okHidden }) }}</span>
+                <button type="button" class="btn" data-test="show-all" :aria-expanded="isShowAll(tier)" @click="toggleShowAll(tier)">
+                  {{ isShowAll(tier) ? t('execute.showLess') : t('execute.showAll', { n: rowCount(tier) }) }}
+                </button>
+              </div>
             </div>
           </div>
         </div>
