@@ -1244,6 +1244,15 @@ function seeded(): ScanSnapshot[] {
   return [a, b]
 }
 
+/** `n` varreduras em ordem cronológica; `files` = 1..n, para identificar cada linha na tabela. */
+function scans(n: number): ScanSnapshot[] {
+  const base = { volumeRoot: 'C:\\', profilePath: null, depth: 2 as const }
+  return Array.from({ length: n }, (_, i) => ({
+    ...toSnapshot(survey, { ...base, id: `v${i}`, at: new Date(Date.UTC(2026, 9, 1) + i * 86_400_000) }),
+    files: i + 1,
+  }))
+}
+
 describe('Backup das configurações', () => {
   const file = (settings: Record<string, unknown>) =>
     JSON.stringify({ app: 'disk-cleanup', kind: 'settings', version: 1, appVersion: '0.1.0-beta.6', exportedAt: '2026-11-02T10:00:00Z', settings })
@@ -1474,6 +1483,67 @@ describe('Histórico', () => {
     } finally {
       delete (Element.prototype as Partial<Element>).scrollIntoView
     }
+  })
+
+  it('pagina a tabela de 10 em 10, da mais recente para a mais antiga', async () => {
+    const { wrapper } = await mountApp('/historico', fakeGateway(), { history: memoryHistoryStorage(scans(25)) })
+    await flushPromises()
+    // Coluna 5 = arquivos: identifica a varredura de cada linha.
+    const files = () => wrapper.findAll('[data-test="history-row"]').map((r) => r.findAll('td')[5]!.text())
+    const range = () => wrapper.get('[data-test="history-range"]').text()
+    const page = () => wrapper.get('[data-test="history-page"]').text()
+    expect(files()).toEqual(['25', '24', '23', '22', '21', '20', '19', '18', '17', '16'])
+    expect(wrapper.get('[data-test="history-pager"]').attributes('aria-label')).toBe('Páginas das varreduras')
+    expect(range()).toBe('1–10 de 25')
+    expect(page()).toBe('Página 1 de 3')
+    expect(wrapper.get('[data-test="history-prev"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-test="history-next"]').attributes('disabled')).toBeUndefined()
+
+    await wrapper.get('[data-test="history-next"]').trigger('click')
+    expect(files()).toEqual(['15', '14', '13', '12', '11', '10', '9', '8', '7', '6'])
+    expect(range()).toBe('11–20 de 25')
+    expect(page()).toBe('Página 2 de 3')
+    expect(wrapper.get('[data-test="history-prev"]').attributes('disabled')).toBeUndefined()
+
+    await wrapper.get('[data-test="history-next"]').trigger('click')
+    expect(files()).toEqual(['5', '4', '3', '2', '1'])
+    expect(range()).toBe('21–25 de 25')
+    expect(page()).toBe('Página 3 de 3')
+    expect(wrapper.get('[data-test="history-next"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('com 10 varreduras mostra uma página e nenhum pager', async () => {
+    const { wrapper } = await mountApp('/historico', fakeGateway(), { history: memoryHistoryStorage(scans(10)) })
+    await flushPromises()
+    expect(wrapper.findAll('[data-test="history-row"]')).toHaveLength(10)
+    expect(wrapper.find('[data-test="history-pager"]').exists()).toBe(false)
+  })
+
+  it('excluir a única linha da última página leva à página anterior', async () => {
+    const { wrapper } = await mountApp('/historico', fakeGateway(), { history: memoryHistoryStorage(scans(21)) })
+    await flushPromises()
+    expect(wrapper.findAll('[data-test="history-row"]')).toHaveLength(10)
+    await wrapper.get('[data-test="history-next"]').trigger('click')
+    await wrapper.get('[data-test="history-next"]').trigger('click')
+    expect(wrapper.get('[data-test="history-page"]').text()).toBe('Página 3 de 3')
+    expect(wrapper.findAll('[data-test="history-row"]')).toHaveLength(1)
+
+    await wrapper.get('[data-test="remove-scan"]').trigger('click')
+    expect(wrapper.get('[data-test="history-page"]').text()).toBe('Página 2 de 2')
+    expect(wrapper.get('[data-test="history-range"]').text()).toBe('11–20 de 20')
+    const files = wrapper.findAll('[data-test="history-row"]').map((r) => r.findAll('td')[5]!.text())
+    expect(files).toEqual(['11', '10', '9', '8', '7', '6', '5', '4', '3', '2'])
+  })
+
+  it('textos do pager existem em pt e en', async () => {
+    const { wrapper } = await mountApp('/historico', fakeGateway(), { history: memoryHistoryStorage(scans(25)), saved: { language: 'en' } })
+    await flushPromises()
+    expect(wrapper.findAll('[data-test="history-row"]')).toHaveLength(10)
+    expect(wrapper.get('[data-test="history-pager"]').attributes('aria-label')).toBe('Scan pages')
+    expect(wrapper.get('[data-test="history-range"]').text()).toBe('1–10 of 25')
+    expect(wrapper.get('[data-test="history-page"]').text()).toBe('Page 1 of 3')
+    expect(wrapper.get('[data-test="history-prev"]').text()).toBe('Previous')
+    expect(wrapper.get('[data-test="history-next"]').text()).toBe('Next')
   })
 
   it('detalhe sem perfil avisa em vez de lista vazia', async () => {
