@@ -61,11 +61,11 @@ fica dentro da chave: "em C:\", "na raiz do volume"; nunca "em a raiz").
 
 ## Critérios de aceite
 
-- [ ] **PRF-CA01** — Dada a Varredura em C:\ com 2 níveis, quando a tela renderiza, então as opções dizem "2 níveis · raiz e subpastas" e "1 nível · pastas da raiz" e a ajuda diz "Mede cada pasta em C:\ e também as subpastas de cada uma." seguida do texto do perfil; o `<select>` tem `aria-describedby` apontando para a ajuda.
-- [ ] **PRF-CA02** — Dado o usuário troca para 1 nível, quando a tela atualiza, então a ajuda passa a "Mede cada pasta direto em C:\.".
-- [ ] **PRF-CA03** — Dadas as Configurações, quando a aba Geral renderiza, então o padrão de profundidade mostra os mesmos rótulos e a ajuda do valor salvo.
-- [ ] **PRF-CA04** — Dado o idioma en, quando as telas renderizam, então rótulos e ajuda saem em inglês.
-- [ ] **PRF-CA05** — Dado o Histórico, quando a tabela renderiza, então a coluna Profundidade continua "2 níveis"/"1 nível".
+- [x] **PRF-CA01** — Dada a Varredura em C:\ com 2 níveis, quando a tela renderiza, então as opções dizem "2 níveis · raiz e subpastas" e "1 nível · pastas da raiz" e a ajuda diz "Mede cada pasta em C:\ e também as subpastas de cada uma." seguida do texto do perfil; o `<select>` tem `aria-describedby` apontando para a ajuda.
+- [x] **PRF-CA02** — Dado o usuário troca para 1 nível, quando a tela atualiza, então a ajuda passa a "Mede cada pasta direto em C:\.".
+- [x] **PRF-CA03** — Dadas as Configurações, quando a aba Geral renderiza, então o padrão de profundidade mostra os mesmos rótulos e a ajuda do valor salvo.
+- [x] **PRF-CA04** — Dado o idioma en, quando as telas renderizam, então rótulos e ajuda saem em inglês.
+- [x] **PRF-CA05** — Dado o Histórico, quando a tabela renderiza, então a coluna Profundidade continua "2 níveis"/"1 nível".
 
 ## Invariantes de segurança tocadas
 
@@ -75,3 +75,10 @@ Nenhuma.
 
 | Critério | Teste | Commit |
 |---|---|---|
+| PRF-CA01 | `apps/desktop/src/presentation/app.test.ts:176` | ae43f63, 01884dd |
+| PRF-CA02 | `apps/desktop/src/presentation/app.test.ts:187` | ae43f63 |
+| PRF-CA03 | `apps/desktop/src/presentation/app.test.ts:1791` | ae43f63 |
+| PRF-CA04 | `apps/desktop/src/i18n/i18n.test.ts:75`, `:82`, `:87`, `:92`, `:97`; `apps/desktop/src/presentation/app.test.ts:1833` | abfda9c, 01884dd |
+| PRF-CA05 | `apps/desktop/src/presentation/app.test.ts:1360`; `apps/desktop/src/i18n/i18n.test.ts:119` | ae43f63 |
+| PRF-CB01 | `apps/desktop/src/presentation/app.test.ts:195`; `apps/desktop/src/i18n/i18n.test.ts:97` | 01884dd |
+| PRF-CB02 | `apps/desktop/src/presentation/app.test.ts:1841` | ae43f63 |
