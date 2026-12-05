@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ajustes 20 · Profundidade explicada — Disk Cleanup</title>
+<script>(function(){var m;try{m=localStorage.getItem('dc-theme-mode')}catch(e){}if(!m||m==='system')m=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',m)})();</script>
+<link rel="stylesheet" href="../../../apps/desktop/src/styles/app.css">
+<style>
+  /* ---------- Barra do protótipo (fora da tela do app) ---------- */
+  .pb { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 16px; background: var(--surface-2); border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+  .pb-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .pb-title { font-weight: 600; color: var(--text); }
+  .pb-btn { min-height: 30px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: 500 12px var(--font-sans, inherit); cursor: pointer; }
+  .pb-btn:hover { background: var(--hover); }
+  .pb-btn[aria-pressed="true"] { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); }
+
+  /* ---------- Ajuda da profundidade ---------- */
+  .depth-field { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; max-width: 360px; }
+  .depth-field .field { flex-wrap: wrap; }
+  .depth-hint { margin: 0; line-height: 1.45; }
+  .set-row .gi-name .depth-hint { margin-top: 2px; }
+  .screen[hidden] { display: none; }
+</style>
+</head>
+<body>
+<div class="pb" role="toolbar" aria-label="Controles do protótipo">
+  <span class="pb-title">Protótipo #20 · profundidade explicada</span>
+  <div class="pb-group" role="group" aria-label="Tela">
+    <button type="button" class="pb-btn" data-screen="survey" aria-pressed="true">Varredura</button>
+    <button type="button" class="pb-btn" data-screen="settings" aria-pressed="false">Configurações</button>
+  </div>
+  <div class="pb-group" role="group" aria-label="Tema">
+    <button type="button" class="pb-btn" data-theme-mode="light" aria-pressed="false">Claro</button>
+    <button type="button" class="pb-btn" data-theme-mode="dark" aria-pressed="false">Escuro</button>
+  </div>
+</div>
+
+<div class="layout">
+<main class="main">
+<div class="container">
+
+  <!-- Tela: Varredura (cabeçalho) -->
+  <div id="screen-survey" class="screen">
+    <header class="page-head">
+      <div class="titles">
+        <span class="label-caps">Etapa 1 de 5 · somente leitura</span>
+        <h1>Varredura do volume</h1>
+      </div>
+      <div class="actions">
+        <div class="depth-field">
+          <label class="field muted" for="depth">
+            <span>Profundidade</span>
+            <select id="depth" class="select" data-test="depth" aria-describedby="depth-hint" data-depth-select>
+              <option value="2" selected>2 níveis · raiz e subpastas</option>
+              <option value="1">1 nível · pastas da raiz</option>
+            </select>
+          </label>
+          <p id="depth-hint" class="depth-hint small muted"
+             data-hint-2="Mede cada pasta em C:\ e também as subpastas de cada uma."
+             data-hint-1="Mede cada pasta direto em C:\."
+             data-profile="O disco inteiro é lido nos dois casos; muda só o detalhe. A pasta do usuário é sempre detalhada.">Mede cada pasta em C:\ e também as subpastas de cada uma. O disco inteiro é lido nos dois casos; muda só o detalhe. A pasta do usuário é sempre detalhada.</p>
+        </div>
+        <button type="button" class="btn">Exportar</button>
+        <button type="button" class="btn btn-primary">Iniciar varredura</button>
+      </div>
+    </header>
+  </div>
+
+  <!-- Tela: Configurações, aba Geral (linha do padrão) -->
+  <div id="screen-settings" class="screen" hidden>
+    <header class="page-head">
+      <div class="titles">
+        <span class="label-caps">Preferências</span>
+        <h1>Configurações</h1>
+      </div>
+    </header>
+
+    <section class="card">
+      <h2>Varredura</h2>
+      <div class="set-rows">
+        <div class="set-row">
+          <div class="gi-name">
+            <label for="default-depth"><span>Profundidade padrão da varredura</span></label>
+            <p id="default-depth-hint" class="depth-hint small muted"
+               data-hint-2="Mede cada pasta em C:\ e também as subpastas de cada uma."
+               data-hint-1="Mede cada pasta direto em C:\."
+               data-profile="O disco inteiro é lido nos dois casos; muda só o detalhe. A pasta do usuário é sempre detalhada.">Mede cada pasta em C:\ e também as subpastas de cada uma. O disco inteiro é lido nos dois casos; muda só o detalhe. A pasta do usuário é sempre detalhada.</p>
+          </div>
+          <select id="default-depth" class="select" data-test="default-depth" aria-describedby="default-depth-hint" data-depth-select>
+            <option value="2" selected>2 níveis · raiz e subpastas</option>
+            <option value="1">1 nível · pastas da raiz</option>
+          </select>
+        </div>
+      </div>
+    </section>
+  </div>
+
+</div>
+</main>
+</div>
+
+<script>
+(function(){
+  var root = document.documentElement;
+
+  function setTheme(mode){
+    root.setAttribute('data-theme', mode);
+    try { localStorage.setItem('dc-theme-mode', mode); } catch (e) {}
+    document.querySelectorAll('[data-theme-mode]').forEach(function(b){
+      b.setAttribute('aria-pressed', String(b.getAttribute('data-theme-mode') === mode));
+    });
+  }
+
+  function setScreen(name){
+    document.querySelectorAll('[data-screen]').forEach(function(b){
+      b.setAttribute('aria-pressed', String(b.getAttribute('data-screen') === name));
+    });
+    document.getElementById('screen-survey').hidden = name !== 'survey';
+    document.getElementById('screen-settings').hidden = name !== 'settings';
+  }
+
+  function syncHint(select){
+    var hint = document.getElementById(select.getAttribute('aria-describedby'));
+    hint.textContent = hint.getAttribute('data-hint-' + select.value) + ' ' + hint.getAttribute('data-profile');
+  }
+
+  document.querySelectorAll('[data-theme-mode]').forEach(function(b){
+    b.addEventListener('click', function(){ setTheme(b.getAttribute('data-theme-mode')); });
+  });
+  document.querySelectorAll('[data-screen]').forEach(function(b){
+    b.addEventListener('click', function(){ setScreen(b.getAttribute('data-screen')); });
+  });
+  document.querySelectorAll('[data-depth-select]').forEach(function(s){
+    s.addEventListener('change', function(){ syncHint(s); });
+  });
+
+  setTheme(root.getAttribute('data-theme') || 'light');
+  document.querySelectorAll('[data-depth-select]').forEach(syncHint);
+})();
+</script>
+</body>
+</html>
